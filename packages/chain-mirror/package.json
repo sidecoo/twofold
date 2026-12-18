@@ -1,0 +1,31 @@
+{
+  "name": "@twofold/chain-mirror",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local answers for the Privacy Pools v2 SDK: an IRPCInteractor that answers note, nullifier and Keystore reads from bulk public data, verified against the on-chain state and keystore roots.",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "bash e2e/run-e2e.sh"
+  },
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "1.1.0",
+    "@zk-kit/lean-imt": "2.2.4",
+    "viem": "2.45.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "fake-indexeddb": "6.0.1",
+    "tsx": "4.20.3",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

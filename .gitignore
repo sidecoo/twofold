@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+*.env
+!*.env.example
+secrets/
+cache/
+out/
+broadcast/*/31337/
+*.log
+.DS_Store
+anvil-state*.json
+.state/
+.work/
+infra/chain97/deployments/anvil-*.json

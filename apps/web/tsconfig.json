@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "paths": {
+      "@twofold/core": ["../../packages/core/src/index.ts"],
+      "@twofold/core/*": ["../../packages/core/src/*"],
+      "@twofold/nym-transport": ["../../packages/nym-transport/src/index.browser.ts"],
+      "@twofold/nym-transport/*": ["../../packages/nym-transport/src/*"],
+      "@twofold/chain-mirror": ["../../packages/chain-mirror/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "vite.config.ts"]
+}

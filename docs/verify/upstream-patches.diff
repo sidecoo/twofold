@@ -1,0 +1,15 @@
+# Upstream patches for 0xbow-io/privacy-pools-v2-monorepo @ c06c4b9 (branch sdk-1.2.0)
+#
+# NONE. No upstream source file was modified to deploy on chain 97, run the relayer and the mock
+# ASP against it, or run the SDK flow. Everything chain-97-specific lives in twofold/infra/chain97/.
+#
+# One Windows-only checkout fix (not a source change, nothing to upstream):
+#   packages/contracts/lib/lean-imt is a git symlink (mode 120000, target
+#   ../node_modules/@zk-kit/lean-imt.sol). With core.symlinks=false (the Windows default) git checks
+#   it out as a 36-byte text file, and forge fails with
+#     Source "lean-imt/Constants.sol" not found ... lib/lean-imt/LeanIMT.sol: os error 3
+#   `--remappings lean-imt/=node_modules/@zk-kit/lean-imt.sol/` does not help: forge drops the
+#   trailing slash of a remapping target that ends in `.sol`. Fix used: replace the text file with a
+#   directory junction (no admin rights needed):
+#     cd packages/contracts/lib && rm lean-imt && cmd //c "mklink /J lean-imt ..\node_modules\@zk-kit\lean-imt.sol"
+#   `git status` then reports ` D packages/contracts/lib/lean-imt` (expected). Linux/macOS: not needed.

@@ -1,0 +1,18 @@
+{
+  "name": "@twofold/nym-probe",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Day-1 probes: which BSC testnet endpoints accept Nym exits, mixFetch latency, MixWebSocket newHeads.",
+  "scripts": {},
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "^1.1.0",
+    "@nymproject/mix-fetch": "^3.1.2",
+    "@nymproject/mix-tunnel": "^0.3.7",
+    "@nymproject/mix-websocket": "^0.3.7",
+    "viem": "^2.45.3"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

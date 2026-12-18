@@ -1,0 +1,19 @@
+{
+  "actors": ["public", "counterparty", "operator", "rpc_provider", "nym_exit", "doh_resolver", "nym_bootstrap", "app_origin", "auditor"],
+  "notes": "operator = the self-operated Twofold ASP and relayer. nym_bootstrap = nym-api and the entry gateway. app_origin = the static site (run by us, on Cloudflare). Network: BSC testnet (chain 97). A fact visible to 'public' is visible to every actor.",
+  "facts": [
+    { "fact": "User IP address", "visible_to": ["nym_bootstrap", "app_origin"], "granted_to": [], "how": "app_origin on static bundle load / browser reload (offline Service Worker cache planned for next milestone); nym_bootstrap at each tunnel setup; every other request goes through the Nym mixnet." },
+    { "fact": "Destination host of each request (IP, port, TLS SNI) and timing", "visible_to": ["nym_exit"], "granted_to": [], "how": "The IPR exit forwards packets; content is TLS end to end. The two contexts use different exits." },
+    { "fact": "Hostnames the wallet resolves", "visible_to": ["doh_resolver", "nym_exit"], "granted_to": [], "how": "DoH to one pinned resolver, through the tunnel; the resolver sees an exit IP, not the user's." },
+    { "fact": "Deposit: depositor address, amount, asset, time", "visible_to": ["public"], "granted_to": [], "how": "Deposit transactions are public on chain." },
+    { "fact": "Deposit to label to deposit-note mapping", "visible_to": ["operator"], "granted_to": ["auditor"], "how": "Each deposit carries a payload encrypted to the ASP key (note address hash, value, deposit secret); the ASP decrypts it to vet the deposit." },
+    { "fact": "Link between a deposit and a later spend", "visible_to": [], "granted_to": ["auditor"], "how": "Zero-knowledge spends on chain; off chain, separate contexts with no shared identifier and no account-specific remote reads. Limit: with few concurrent users the operator can link contexts by timing." },
+    { "fact": "Which notes the wallet holds, and their nullifiers", "visible_to": [], "granted_to": ["auditor"], "how": "The local chain mirror answers note and nullifier reads from bulk public data; none reaches the RPC." },
+    { "fact": "That an owner address is spending now", "visible_to": [], "granted_to": [], "how": "Keystore reads are answered by the mirror, not sent to the RPC." },
+    { "fact": "In-pool transfer: amount, sender, recipient", "visible_to": ["counterparty"], "granted_to": ["auditor"], "how": "Note encrypted to the recipient's viewing key from on-chain Keystore events; payment requests are signed by the recipient. The recipient sees only its own note." },
+    { "fact": "That an in-pool transfer happened, and its circuit shape", "visible_to": ["public"], "granted_to": [], "how": "Events and the verifier used are public; the wallet follows a shape policy and publishes the histogram." },
+    { "fact": "Withdrawal: recipient, amount, time, fee", "visible_to": ["public"], "granted_to": [], "how": "Public on chain; the relayer submits it and pays gas. Withdrawal quotes show recipient and amount to the relayer before submission." },
+    { "fact": "A label opened in a receipt maps to the payer's original deposit", "visible_to": [], "granted_to": ["auditor", "operator"], "how": "A receipt opens one note including its label; the ASP knows label to deposit. Stated before the user exports a receipt." },
+    { "fact": "That the device uses Nym and installed Twofold", "visible_to": ["nym_bootstrap", "app_origin"], "granted_to": [], "how": "Unavoidable bootstrap." }
+  ]
+}

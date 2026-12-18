@@ -1,0 +1,106 @@
+import type { Address } from '@0xbow/privacy-pools-v2-sdk';
+import { CANONICAL_ANNOUNCER_ADDRESS } from '@0xbow/privacy-pools-v2-sdk/stealth';
+import { zeroAddress } from 'viem';
+
+/** Public epoch size shared across L1 egress policy, L2 chain mirror, and L3 ASP. */
+export const EPOCH_BLOCKS = 10_000n;
+
+export type ChainProfileId = 'bsc-testnet' | 'bsc-mainnet-readonly';
+
+export interface CoreDeploymentAddresses {
+  poolVault: Address;
+  entrypoint: Address;
+  keystore: Address;
+  aspRegistry: Address;
+  privacyPoolRelay: Address;
+  relaySwaps?: Address;
+  announcer?: Address;
+}
+
+export interface NativeYieldConfig {
+  share: Address;
+  zap: Address;
+  router: Address;
+  underlying: Address;
+  shareDecimals: number;
+  underlyingDecimals: number;
+  underlyingSymbol?: string;
+}
+
+export interface ChainProfile {
+  readonly id: ChainProfileId;
+  readonly chainId: number;
+  readonly name: string;
+  readonly readOnly: boolean;
+  readonly rpcUrl: string;
+  readonly fallbackRpcUrls?: readonly string[];
+  readonly aspUrl: string;
+  readonly relayerUrl: string;
+  readonly fallbackRelayerUrls?: readonly string[];
+  readonly deployment: CoreDeploymentAddresses;
+  readonly deploymentBlock: bigint;
+  readonly epochBlocks: bigint;
+  readonly yieldNative?: NativeYieldConfig;
+  readonly announcerAddress: Address;
+}
+
+/**
+ * 0xbow Privacy Pools v2 deployment on BNB Smart Chain mainnet (chain 56).
+ * Strictly read-only in Twofold: no keys are used and no funds move.
+ */
+export const BSC_MAINNET_READONLY_PROFILE: ChainProfile = {
+  id: 'bsc-mainnet-readonly',
+  chainId: 56,
+  name: 'BNB Smart Chain Mainnet (read-only)',
+  readOnly: true,
+  rpcUrl: 'https://bsc-rpc.publicnode.com',
+  aspUrl: 'https://api-v2.0xbow.io',
+  relayerUrl: 'https://v2.fastrelay.xyz',
+  fallbackRelayerUrls: ['https://v2-tor.fastrelay.xyz'],
+  deployment: {
+    entrypoint: '0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3' as Address,
+    poolVault: '0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed' as Address,
+    privacyPoolRelay: '0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461' as Address,
+    aspRegistry: '0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0' as Address,
+    keystore: '0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71' as Address,
+    relaySwaps: '0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8' as Address,
+    announcer: CANONICAL_ANNOUNCER_ADDRESS as Address,
+  },
+  deploymentBlock: 119_401_450n,
+  epochBlocks: EPOCH_BLOCKS,
+  announcerAddress: CANONICAL_ANNOUNCER_ADDRESS as Address,
+};
+
+export interface BscTestnetProfileOverrides {
+  rpcUrl?: string;
+  fallbackRpcUrls?: readonly string[];
+  aspUrl: string;
+  relayerUrl: string;
+  deployment: CoreDeploymentAddresses;
+  deploymentBlock: bigint | number;
+  epochBlocks?: bigint;
+  yieldNative?: NativeYieldConfig;
+  name?: string;
+}
+
+export function createBscTestnetProfile(cfg: BscTestnetProfileOverrides): ChainProfile {
+  return {
+    id: 'bsc-testnet',
+    chainId: 97,
+    name: cfg.name ?? 'BNB Smart Chain Testnet (chain 97)',
+    readOnly: false,
+    rpcUrl: cfg.rpcUrl ?? 'https://bsc-testnet-rpc.publicnode.com',
+    fallbackRpcUrls: cfg.fallbackRpcUrls ?? ['https://97.rpc.thirdweb.com'],
+    aspUrl: cfg.aspUrl,
+    relayerUrl: cfg.relayerUrl,
+    deployment: {
+      ...cfg.deployment,
+      relaySwaps: cfg.deployment.relaySwaps ?? (zeroAddress as Address),
+      announcer: cfg.deployment.announcer ?? (CANONICAL_ANNOUNCER_ADDRESS as Address),
+    },
+    deploymentBlock: BigInt(cfg.deploymentBlock),
+    epochBlocks: cfg.epochBlocks ?? EPOCH_BLOCKS,
+    yieldNative: cfg.yieldNative,
+    announcerAddress: cfg.deployment.announcer ?? (CANONICAL_ANNOUNCER_ADDRESS as Address),
+  };
+}

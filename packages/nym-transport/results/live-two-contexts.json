@@ -1,0 +1,225 @@
+{
+  "gateways": [
+    {
+      "id": "G2KNqnAUpdbdnFuDETUVJNGxhNvcKddg7428utTDn2VM",
+      "host": "gw-de-03.nym.aethergate.org",
+      "ips": [
+        "152.53.149.191",
+        "2a00:11c0:47:1ac7::"
+      ]
+    },
+    {
+      "id": "3VDNUm8iVtQycwN4XwXTT62JxbYj6VixscvMsFsP1rN4",
+      "host": "nym-exit.ch-11.spectredao.net",
+      "ips": [
+        "185.191.239.7"
+      ]
+    }
+  ],
+  "a": {
+    "role": "deposit",
+    "pid": 211208,
+    "startedAt": "2026-12-18T09:15:27.688Z",
+    "setupMs": 28500,
+    "clientId": "twofold-deposit-a08ea8c283b1e56a71f26ea7",
+    "tunnelId": "t-d4bcd4db3141",
+    "exitIp": "194.29.186.163",
+    "directFetch": "EgressRefused",
+    "plantedLeakRecorded": 1,
+    "provider": {
+      "chainId": 97,
+      "eth_chainId": "0x61",
+      "eth_blockNumber": "0x8e41f9b",
+      "eth_getBalance": "0x1c17fa1ae49f40f2a",
+      "ms": 12791
+    },
+    "routeLog": [
+      {
+        "t": "2026-12-18T09:15:56.205Z",
+        "ctx": "deposit",
+        "tunnelId": "t-d4bcd4db3141",
+        "kind": "http",
+        "method": "GET",
+        "host": "api.ipify.org",
+        "pathClass": "/",
+        "bytesOut": 0,
+        "status": 200,
+        "bytesIn": 23,
+        "ms": 10399
+      },
+      {
+        "t": "2026-12-18T09:16:06.609Z",
+        "ctx": "deposit",
+        "tunnelId": "t-d4bcd4db3141",
+        "kind": "rpc",
+        "method": "POST",
+        "host": "bsc-testnet-rpc.publicnode.com",
+        "pathClass": "/",
+        "rpcMethod": "eth_chainId",
+        "bytesOut": 59,
+        "status": 200,
+        "bytesIn": 41,
+        "ms": 11106
+      },
+      {
+        "t": "2026-12-18T09:16:17.716Z",
+        "ctx": "deposit",
+        "tunnelId": "t-d4bcd4db3141",
+        "kind": "rpc",
+        "method": "POST",
+        "host": "bsc-testnet-rpc.publicnode.com",
+        "pathClass": "/",
+        "rpcMethod": "eth_blockNumber",
+        "bytesOut": 63,
+        "status": 200,
+        "bytesIn": 46,
+        "ms": 740
+      },
+      {
+        "t": "2026-12-18T09:16:18.457Z",
+        "ctx": "deposit",
+        "tunnelId": "t-d4bcd4db3141",
+        "kind": "rpc",
+        "method": "POST",
+        "host": "bsc-testnet-rpc.publicnode.com",
+        "pathClass": "/",
+        "rpcMethod": "eth_getBalance",
+        "bytesOut": 115,
+        "status": 200,
+        "bytesIn": 56,
+        "ms": 941
+      }
+    ],
+    "outerSockets": [
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      },
+      {
+        "host": "152.53.149.191",
+        "port": 9001
+      },
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      },
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      },
+      {
+        "host": "152.53.149.191",
+        "port": 9001
+      },
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      }
+    ],
+    "guardViolations": [],
+    "finishedAt": "2026-12-18T09:16:19.398Z"
+  },
+  "b": {
+    "role": "spend",
+    "pid": 212716,
+    "startedAt": "2026-12-18T09:15:38.602Z",
+    "setupMs": 27940,
+    "clientId": "twofold-spend-37f4288356f3a7e17cbbce27",
+    "tunnelId": "t-af22d6585494",
+    "exitIp": "38.45.82.85",
+    "directFetch": "EgressRefused",
+    "plantedLeakRecorded": 1,
+    "provider": {
+      "chainId": 5611,
+      "eth_chainId": "0x15eb",
+      "eth_blockNumber": "0xe036802",
+      "eth_getBalance": "0x1401a61d2e850d2",
+      "ms": 12080
+    },
+    "routeLog": [
+      {
+        "t": "2026-12-18T09:16:06.556Z",
+        "ctx": "spend",
+        "tunnelId": "t-af22d6585494",
+        "kind": "http",
+        "method": "GET",
+        "host": "api.ipify.org",
+        "pathClass": "/",
+        "bytesOut": 0,
+        "status": 200,
+        "bytesIn": 20,
+        "ms": 14357
+      },
+      {
+        "t": "2026-12-18T09:16:20.918Z",
+        "ctx": "spend",
+        "tunnelId": "t-af22d6585494",
+        "kind": "rpc",
+        "method": "POST",
+        "host": "opbnb-testnet-rpc.bnbchain.org",
+        "pathClass": "/",
+        "rpcMethod": "eth_chainId",
+        "bytesOut": 59,
+        "status": 200,
+        "bytesIn": 43,
+        "ms": 9576
+      },
+      {
+        "t": "2026-12-18T09:16:30.497Z",
+        "ctx": "spend",
+        "tunnelId": "t-af22d6585494",
+        "kind": "rpc",
+        "method": "POST",
+        "host": "opbnb-testnet-rpc.bnbchain.org",
+        "pathClass": "/",
+        "rpcMethod": "eth_blockNumber",
+        "bytesOut": 63,
+        "status": 200,
+        "bytesIn": 46,
+        "ms": 1265
+      },
+      {
+        "t": "2026-12-18T09:16:31.762Z",
+        "ctx": "spend",
+        "tunnelId": "t-af22d6585494",
+        "kind": "rpc",
+        "method": "POST",
+        "host": "opbnb-testnet-rpc.bnbchain.org",
+        "pathClass": "/",
+        "rpcMethod": "eth_getBalance",
+        "bytesOut": 115,
+        "status": 200,
+        "bytesIn": 54,
+        "ms": 1233
+      }
+    ],
+    "outerSockets": [
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      },
+      {
+        "host": "185.191.239.7",
+        "port": 9001
+      },
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      },
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      },
+      {
+        "host": "185.191.239.7",
+        "port": 9001
+      },
+      {
+        "host": "92.39.63.14",
+        "port": 443
+      }
+    ],
+    "guardViolations": [],
+    "finishedAt": "2026-12-18T09:16:32.996Z"
+  }
+}

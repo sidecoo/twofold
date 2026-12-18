@@ -1,0 +1,146 @@
+{
+  "startedAt": "2026-12-18T09:16:46.869Z",
+  "chrome": "headless, system Chrome",
+  "V1": {
+    "runs": [
+      {
+        "kind": "raw",
+        "opts": {},
+        "t0": 1797585410263,
+        "dbsBefore": [],
+        "setupMs": 18396,
+        "dbsAfter": [
+          "wasm-client-storage-smolmix-wasm"
+        ],
+        "ip": "193.187.132.28",
+        "done": true,
+        "gateways": [
+          "url wss://nym-exit.nl-11.silentriver.foo:9001",
+          "tcp 185.246.188.211:9001"
+        ]
+      },
+      {
+        "kind": "raw",
+        "opts": {},
+        "t0": 1797585447053,
+        "dbsBefore": [
+          "wasm-client-storage-smolmix-wasm"
+        ],
+        "setupMs": 15764,
+        "dbsAfter": [
+          "wasm-client-storage-smolmix-wasm"
+        ],
+        "ip": "109.199.116.79",
+        "done": true,
+        "gateways": [
+          "url wss://nym-exit.nl-11.silentriver.foo:9001",
+          "tcp 185.246.188.211:9001"
+        ]
+      }
+    ]
+  },
+  "V2": {
+    "deposit": {
+      "kind": "ctx",
+      "opts": {
+        "role": "deposit"
+      },
+      "t0": 1797585504395,
+      "dbsBefore": [],
+      "setupMs": 17439,
+      "clientId": "twofold-deposit-429259acbcc52149a89bae7e",
+      "tunnelId": "t-42b3228cce0f",
+      "dbsAfter": [
+        "wasm-client-storage-twofold-deposit-429259acbcc52149a89bae7e"
+      ],
+      "stores": {
+        "wasm-client-storage-twofold-deposit-429259acbcc52149a89bae7e": {
+          "version": 2,
+          "stores": {
+            "_cipher_store": 1,
+            "active_gateway": 1,
+            "core": 0,
+            "gateway_registrations": 1,
+            "keys": 3
+          }
+        }
+      },
+      "ip": "128.127.180.251",
+      "routeLog": [
+        {
+          "t": "2026-12-18T09:18:41.839Z",
+          "ctx": "deposit",
+          "tunnelId": "t-42b3228cce0f",
+          "kind": "http",
+          "method": "GET",
+          "host": "api.ipify.org",
+          "pathClass": "/",
+          "bytesOut": 0,
+          "status": 200,
+          "bytesIn": 24,
+          "ms": 14605
+        }
+      ],
+      "done": true
+    },
+    "spend": {
+      "kind": "ctx",
+      "opts": {
+        "role": "spend"
+      },
+      "t0": 1797585504351,
+      "dbsBefore": [],
+      "setupMs": 14842,
+      "clientId": "twofold-spend-c4eef79213bc2ba3999e1654",
+      "tunnelId": "t-5d200680a1ea",
+      "dbsAfter": [
+        "wasm-client-storage-twofold-spend-c4eef79213bc2ba3999e1654"
+      ],
+      "stores": {
+        "wasm-client-storage-twofold-spend-c4eef79213bc2ba3999e1654": {
+          "version": 2,
+          "stores": {
+            "_cipher_store": 1,
+            "active_gateway": 1,
+            "core": 0,
+            "gateway_registrations": 1,
+            "keys": 3
+          }
+        }
+      },
+      "ip": "213.109.107.54",
+      "routeLog": [
+        {
+          "t": "2026-12-18T09:18:39.199Z",
+          "ctx": "spend",
+          "tunnelId": "t-5d200680a1ea",
+          "kind": "http",
+          "method": "GET",
+          "host": "api.ipify.org",
+          "pathClass": "/",
+          "bytesOut": 0,
+          "status": 200,
+          "bytesIn": 23,
+          "ms": 16109
+        }
+      ],
+      "done": true
+    },
+    "gatewaysSeen": [
+      "url wss://gw-us-03.nym.aethergate.org:9001",
+      "url wss://nym-exit.ua22.bhsysmx.st:9001",
+      "tcp [2a0a:4cc0:2000:3162:38ba:a7ff:fe5e:f267]:9001",
+      "tcp [2a09:2dc0:0:d700::e222]:9001",
+      "tcp 185.254.197.163:9001"
+    ]
+  },
+  "V3": {
+    "deposit": {
+      "dbsAfterWipe": []
+    },
+    "spend": {
+      "dbsAfterWipe": []
+    }
+  },
+  "finishedAt": "2026-12-18T09:18:59.877Z"
+}

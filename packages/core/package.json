@@ -1,0 +1,30 @@
+{
+  "name": "@twofold/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Twofold wallet core: one API for the CLI and the web app. Contexts, Privacy Pools v2 SDK wiring over the chain mirror and the Nym transport, signed payment requests, stealth payments, yield, read-only mainnet view.",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:fork": "bash e2e/run-fork.sh",
+    "test:live": "vitest run --config vitest.live.config.ts"
+  },
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "1.1.0",
+    "viem": "2.45.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "tsx": "4.20.3",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

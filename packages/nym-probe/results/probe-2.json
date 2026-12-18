@@ -1,0 +1,611 @@
+{
+  "startedAt": "2026-12-18T07:06:11.381Z",
+  "node": "v24.22.1",
+  "setup": {
+    "ok": true,
+    "ms": 26698,
+    "state": {
+      "state": "ready"
+    }
+  },
+  "echo": {
+    "service": "https://api.ipify.org?format=json",
+    "mixnet": {
+      "ok": true,
+      "ms": 9300,
+      "value": {
+        "ip": "185.254.197.121"
+      }
+    },
+    "direct": {
+      "ok": true,
+      "ms": 291,
+      "value": {
+        "ip": "<redacted-direct-ip>"
+      }
+    },
+    "differs": true
+  },
+  "rpc": [
+    {
+      "url": "https://bsc-testnet-rpc.publicnode.com",
+      "mixnet": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 16456,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x61\",\"id\":1}\n"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 1128,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc78\",\"id\":1}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 685,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc7b\",\"id\":1}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 728,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc7c\",\"id\":1}\n"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 728,
+        "getLogs500": {
+          "ok": true,
+          "ms": 1046,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":[]}"
+          }
+        }
+      },
+      "direct": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 405,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x61\",\"id\":1}\n"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 491,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc81\",\"id\":1}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 232,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc81\",\"id\":1}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 392,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc83\",\"id\":1}\n"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 392,
+        "getLogs500": {
+          "ok": true,
+          "ms": 265,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":[]}"
+          }
+        }
+      }
+    },
+    {
+      "url": "https://97.rpc.thirdweb.com",
+      "mixnet": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 7995,
+          "value": {
+            "status": 200,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x61\"}\n"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 1138,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc97\"}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 827,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc99\"}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 2597,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dc9e\"}\n"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 1138,
+        "getLogs500": {
+          "ok": true,
+          "ms": 1106,
+          "value": {
+            "status": 200,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":[]}\n"
+          }
+        }
+      },
+      "direct": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 488,
+          "value": {
+            "status": 200,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x61\"}\n"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 869,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dca5\"}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 318,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dca5\"}\n"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 344,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dca6\"}\n"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 344,
+        "getLogs500": {
+          "ok": true,
+          "ms": 327,
+          "value": {
+            "status": 200,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":[]}\n"
+          }
+        }
+      }
+    },
+    {
+      "url": "https://bsc-testnet.drpc.org",
+      "mixnet": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 6966,
+          "value": {
+            "status": 200,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x61\"}"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 1019,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dcb8\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 840,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dcba\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 779,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dcbc\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 840,
+        "getLogs500": {
+          "ok": true,
+          "ms": 737,
+          "value": {
+            "status": 400,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 100 blocks are not supported on free plan\",\"code\":35}}"
+          }
+        }
+      },
+      "direct": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 341,
+          "value": {
+            "status": 200,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x61\"}"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 86,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dcbf\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 98,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dcbf\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 108,
+            "value": {
+              "status": 200,
+              "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0x8e3dcbf\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 98,
+        "getLogs500": {
+          "ok": true,
+          "ms": 102,
+          "value": {
+            "status": 400,
+            "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 100 blocks are not supported on free plan\",\"code\":35}}"
+          }
+        }
+      }
+    },
+    {
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "mixnet": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 16959,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x61\"}"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 800,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dce6\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 709,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dce8\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 869,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dce9\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 800,
+        "getLogs500": {
+          "ok": true,
+          "ms": 1075,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32005,\"message\":\"limit exceeded\"}}"
+          }
+        }
+      },
+      "direct": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 584,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x61\"}"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 95,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dcee\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 68,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dcef\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 60,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dcef\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 68,
+        "getLogs500": {
+          "ok": true,
+          "ms": 124,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32005,\"message\":\"limit exceeded\"}}"
+          }
+        }
+      }
+    },
+    {
+      "url": "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+      "mixnet": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 10732,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x61\"}"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 768,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dd08\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 1208,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dd0a\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 1066,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dd0c\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 1066,
+        "getLogs500": {
+          "ok": true,
+          "ms": 2707,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32005,\"message\":\"limit exceeded\"}}"
+          }
+        }
+      },
+      "direct": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 389,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x61\"}"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 109,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dd15\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 65,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dd15\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 62,
+            "value": {
+              "status": 200,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x8e3dd15\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 65,
+        "getLogs500": {
+          "ok": true,
+          "ms": 174,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32005,\"message\":\"limit exceeded\"}}"
+          }
+        }
+      }
+    },
+    {
+      "url": "https://api.zan.top/bsc-testnet",
+      "mixnet": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 9592,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x61\"}\n"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 833,
+            "value": {
+              "status": 200,
+              "body": "{\"result\":\"0x8e3dd2a\",\"id\":1,\"jsonrpc\":\"2.0\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 879,
+            "value": {
+              "status": 200,
+              "body": "{\"result\":\"0x8e3dd2c\",\"id\":1,\"jsonrpc\":\"2.0\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 2313,
+            "value": {
+              "status": 200,
+              "body": "{\"result\":\"0x8e3dd33\",\"id\":1,\"jsonrpc\":\"2.0\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 879,
+        "getLogs500": {
+          "ok": true,
+          "ms": 842,
+          "value": {
+            "status": 403,
+            "body": "{\"error\":{\"code\":-32012,\"message\":\"Method \\\"eth_getLogs\\\" is not available for unregistered accounts. Please visit https://zan.top/ and register to unlock more.\",\"data\":{\"traceId\":\"1a287fb19121ac85\"}}"
+          }
+        }
+      },
+      "direct": {
+        "firstRequest": {
+          "ok": true,
+          "ms": 573,
+          "value": {
+            "status": 200,
+            "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x61\"}\n"
+          }
+        },
+        "blockNumber": [
+          {
+            "ok": true,
+            "ms": 338,
+            "value": {
+              "status": 200,
+              "body": "{\"result\":\"0x8e3dd38\",\"id\":1,\"jsonrpc\":\"2.0\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 94,
+            "value": {
+              "status": 200,
+              "body": "{\"result\":\"0x8e3dd38\",\"id\":1,\"jsonrpc\":\"2.0\"}"
+            }
+          },
+          {
+            "ok": true,
+            "ms": 91,
+            "value": {
+              "status": 200,
+              "body": "{\"result\":\"0x8e3dd38\",\"id\":1,\"jsonrpc\":\"2.0\"}"
+            }
+          }
+        ],
+        "blockNumberMedianMs": 94,
+        "getLogs500": {
+          "ok": true,
+          "ms": 81,
+          "value": {
+            "status": 403,
+            "body": "{\"error\":{\"code\":-32012,\"message\":\"Method \\\"eth_getLogs\\\" is not available for unregistered accounts. Please visit https://zan.top/ and register to unlock more.\",\"data\":{\"traceId\":\"1a287fb1f018ca01\"}}"
+          }
+        }
+      }
+    }
+  ],
+  "ws": [
+    {
+      "url": "wss://bsc-testnet-rpc.publicnode.com",
+      "heads": 62,
+      "openMs": 2659,
+      "readyState": 1,
+      "subscribeReply": "{\"jsonrpc\":\"2.0\",\"result\":\"0x8fc6208bb567207c26112fba8507c9e0\",\"id\":1}",
+      "firstHeadMs": 3616,
+      "windowMs": 30000
+    },
+    {
+      "url": "wss://bsc-testnet.drpc.org",
+      "heads": 10,
+      "openMs": 4038,
+      "readyState": 1,
+      "subscribeReply": "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":\"0xe1902dad2d2da147dc03446e32584898c1c63773\"}",
+      "firstHeadMs": 4911,
+      "error": "WebSocket protocol error: Connection reset without closing handshake",
+      "windowMs": 30000
+    }
+  ],
+  "finishedAt": "2026-12-18T07:09:38.165Z"
+}

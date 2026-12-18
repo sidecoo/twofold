@@ -1,0 +1,97 @@
+{
+  "steps": [
+    {
+      "name": "setup",
+      "ok": true,
+      "ms": 12493,
+      "v": "ready"
+    },
+    {
+      "name": "ipify",
+      "ok": true,
+      "ms": 6026,
+      "v": "94.16.119.148"
+    },
+    {
+      "name": "rpc eth_blockNumber 0",
+      "ok": true,
+      "ms": 13852,
+      "v": "0x8e3f266"
+    },
+    {
+      "name": "rpc eth_blockNumber 1",
+      "ok": true,
+      "ms": 739,
+      "v": "0x8e3f268"
+    },
+    {
+      "name": "rpc eth_blockNumber 2",
+      "ok": true,
+      "ms": 828,
+      "v": "0x8e3f26a"
+    },
+    {
+      "name": "ws newHeads 15s",
+      "ok": true,
+      "ms": 19333,
+      "v": {
+        "heads": 32
+      }
+    }
+  ],
+  "tReadyStart": 1797580126715,
+  "tReady": 1797580139208,
+  "done": true,
+  "netlog": [
+    {
+      "dest": "url https://www.gstatic.com",
+      "count": 1,
+      "firstMsAfterReady": -13968
+    },
+    {
+      "dest": "tcp [2001:4860:482c:7800::]:443",
+      "count": 1,
+      "firstMsAfterReady": -13960
+    },
+    {
+      "dest": "tcp 127.0.0.1:8711",
+      "count": 7,
+      "firstMsAfterReady": -13842
+    },
+    {
+      "dest": "url http://127.0.0.1:8711",
+      "count": 7,
+      "firstMsAfterReady": -13810
+    },
+    {
+      "dest": "url http://local.adguard.org",
+      "count": 2,
+      "firstMsAfterReady": -13716
+    },
+    {
+      "dest": "tcp 94.140.14.247:80",
+      "count": 2,
+      "firstMsAfterReady": -13688
+    },
+    {
+      "dest": "url https://validator.nymtech.net",
+      "count": 14,
+      "firstMsAfterReady": -12039
+    },
+    {
+      "dest": "tcp 92.39.63.14:443",
+      "count": 5,
+      "firstMsAfterReady": -11970
+    },
+    {
+      "dest": "url wss://exits-nl-29.aurorasky.org:9001",
+      "count": 2,
+      "firstMsAfterReady": -10298
+    },
+    {
+      "dest": "tcp 85.17.236.136:9001",
+      "count": 2,
+      "firstMsAfterReady": -10243
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "startedAt": "2026-12-18T07:30:01.994Z",
+  "sdk": "@0xbow/privacy-pools-v2-sdk@1.1.0",
+  "steps": [
+    {
+      "name": "setupMixTunnel",
+      "ok": true,
+      "ms": 10201,
+      "value": "ready"
+    },
+    {
+      "name": "exit IP (ipify via mixnet)",
+      "ok": true,
+      "ms": 6471,
+      "value": "138.226.252.51"
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getAssociationSetRoot (0xbow ASP, chain 56)",
+      "ok": false,
+      "ms": 0,
+      "error": "TypeError: asp.getAssociationSetRoot is not a function"
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getAssociationSetLeaves",
+      "ok": false,
+      "ms": 0,
+      "error": "TypeError: asp.getAssociationSetLeaves is not a function"
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getASPPublicKey",
+      "ok": true,
+      "ms": 6566,
+      "value": "0x3f651e2321b9b78c3690064b025b610942cbf755e28d44726378cf853cfd8f34"
+    },
+    {
+      "name": "relayer GET /v1/details/evm/56 via mixnet: https://v2.fastrelay.xyz",
+      "ok": true,
+      "ms": 6464,
+      "value": {
+        "relayerAddress": "0x9e2f1B234953F46c6091636290E9035618EA3C07",
+        "relay": "0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461",
+        "keys": [
+          "id",
+          "name",
+          "type",
+          "contracts",
+          "swapsSupported",
+          "destinationCallsSupported",
+          "assets",
+          "relayerAddress",
+          "processors",
+          "yield",
+          "maxSwapValueWei"
+        ]
+      }
+    },
+    {
+      "name": "relayer GET /v1/details/evm/56 via mixnet: https://v2-tor.fastrelay.xyz",
+      "ok": true,
+      "ms": 7100,
+      "value": {
+        "relayerAddress": "0x9e2f1B234953F46c6091636290E9035618EA3C07",
+        "relay": "0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461",
+        "keys": [
+          "id",
+          "name",
+          "type",
+          "contracts",
+          "swapsSupported",
+          "destinationCallsSupported",
+          "assets",
+          "relayerAddress",
+          "processors",
+          "yield",
+          "maxSwapValueWei"
+        ]
+      }
+    },
+    {
+      "name": "SDK ViemRPCInteractor.getBlockNumber (BSC 56, publicnode) via mixnet",
+      "ok": true,
+      "ms": 6694,
+      "value": "0x8589ea3"
+    },
+    {
+      "name": "viem getLogs PoolVault last 2000 blocks via mixnet",
+      "ok": true,
+      "ms": 726,
+      "value": {
+        "logs": 0
+      }
+    }
+  ],
+  "finishedAt": "2026-12-18T07:30:46.233Z"
+}

@@ -1,0 +1,345 @@
+[
+  {
+    "kind": "route",
+    "chain": "bsc-testnet",
+    "ref": "docs/ROUTING-REPORT.md",
+    "what": "Four-part Nym routing report (outbound flows, redacted source IP, 3-layer bypass checks, Quad9 DoH & RPC latency)",
+    "at": "2026-12-18T12:20:00Z"
+  },
+  {
+    "kind": "route",
+    "chain": "bsc-testnet",
+    "ref": "packages/nym-transport/results/live-two-contexts.json",
+    "what": "Live Nym dual-context Node proof: distinct clientIds, gateways (gw-de-03 vs ch-11), exits (194.29.186.163 vs 38.45.82.85), 2/2 planted direct fetches refused",
+    "at": "2026-12-18T09:16:32Z"
+  },
+  {
+    "kind": "route",
+    "chain": "bsc-testnet",
+    "ref": "packages/nym-transport/results/l1-browser-verify.json",
+    "what": "Live Nym dual-context headless Chrome proof: distinct IndexedDB stores, gateways (gw-us-03 vs ua22), exits (128.127.180.251 vs 213.109.107.54), wipe to [] on close",
+    "at": "2026-12-18T09:18:59Z"
+  },
+  {
+    "kind": "route",
+    "chain": "bsc-testnet",
+    "ref": "packages/nym-probe/results/browser-probe.json",
+    "what": "Chrome NetLog capture over live Nym mixnet: 0 non-tunnel destinations after tunnel ready; exit 94.16.119.148 attributed to nym-api node 2683",
+    "at": "2026-12-18T03:49:00Z"
+  },
+  {
+    "kind": "benchmark",
+    "chain": "bsc-testnet",
+    "ref": "packages/nym-transport/results/doh-quad9.json",
+    "what": "Quad9 DoH (https://9.9.9.9/dns-query) live Nym benchmark: 12/12 handshakes, 9/12 end-to-end ok, median setup 12,348 ms, 9/9 distinct exit IPs",
+    "at": "2026-12-18T10:25:00Z"
+  },
+  {
+    "kind": "benchmark",
+    "chain": "bsc-testnet",
+    "ref": "docs/verify/DAY1-NYM.md",
+    "what": "Day-1 Nym transport baseline: 6 BSC testnet RPCs mixnet vs direct latency, MixWebSocket 62 heads/30s, 4/4 exit IPs attributed to nym-api exit_ipr nodes",
+    "at": "2026-12-18T04:25:00Z"
+  },
+  {
+    "kind": "benchmark",
+    "chain": "bsc-testnet-fork",
+    "ref": "docs/verify/L4-YIELD.md",
+    "what": "Simulated native BNB yield stack (ppWETH / MockAavePool) deployment gas (23.38M) and deposit/relayed withdrawal flow timings on chain-97 fork",
+    "at": "2026-12-18T08:49:42Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc",
+    "ref": "docs/evidence/PP-BSC-MAINNET-LEAKS.md",
+    "what": "BNB Chain mainnet Privacy Pools v2 empirical audit (blocks 119,401,450–140,038,642): 219 deposits, 291 withdrawals, 0 in-pool transfers, 99.0% single 0xbow relayer, 55% timing-identifiable",
+    "at": "2026-12-18T06:47:00Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet-fork",
+    "ref": "docs/verify/L2-MIRROR.md",
+    "what": "Local chain mirror controlled comparison: SDK default leaks 53 targeted RPC reads + 5 ASP cursors vs Twofold 0 leaks; 6/6 tampered snapshots detected",
+    "at": "2026-12-18T06:00:00Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet-fork",
+    "ref": "docs/verify/I1-CORE-CLI.md",
+    "what": "I1 full-flow egress audit: 1,054 wire requests (1,057 route-log entries), 0 targeted/amount-bearing/unaligned reads, 4/4 planted leaks refused, ASP /labels/:n/status HTTP 404, ppWETH.allowance leak sealed locally",
+    "at": "2026-12-18T12:07:25Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "THREAT-MODEL.md",
+    "what": "Twofold threat model and Selective Visibility boundary mapping (aligned with visibility.json)",
+    "at": "2026-12-18T06:02:00Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "docs/REDTEAM-REPORT.md",
+    "what": "Security audit & red-team remediation report: P0 browser Buffer polyfill + 5 High (RT-01..RT-05) + 8 Medium (RT-06..RT-13) fixed and verified across 196 passing tests in 6 workspaces, 0 private paths in dist/",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "apps/web/test/zero-external.test.ts",
+    "what": "Static web wallet CSP, zero-external-asset, Buffer polyfill chunk ordering, and zero-private-path audit test against built dist/ bundle",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "docs/verify/L1-TRANSPORT.md",
+    "what": "L1 @twofold/nym-transport: 72 unit & red-team regression tests passed (6 files), tsc clean, live BSC 97 + opBNB 5611 EIP-1193 verified",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet-fork",
+    "ref": "packages/chain-mirror/src/mirror.ts",
+    "what": "L2 @twofold/chain-mirror: 58 unit & red-team regression tests passed (4 files), 67 local vs direct contract read equivalence checks with 0 mismatches",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet-fork",
+    "ref": "docs/verify/L3-ASP.md",
+    "what": "L3 @twofold/asp: 25 unit & red-team regression tests passed (4 files) + reorg rollback, Bearer admin auth, Docker proxy CIDRs, multi-deposit R2 pairing, epoch 10000 default",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet-fork",
+    "ref": "packages/core/src/yield-math.ts",
+    "what": "I1 @twofold/core + @twofold/cli: 20 core + 4 CLI unit & red-team regression tests passed, 112/112 local ERC-4626/Zap/PPRouter yield math equivalence checks (0 wei mismatch)",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "apps/web/index.html",
+    "what": "Web wallet (@twofold/web): 17 tests passed (4 files), browser Buffer polyfill verified with globalThis.Buffer removed, TypeScript typecheck clean, static Cloudflare Pages dist/ built with 0 private paths",
+    "at": "2026-12-18T13:25:00Z"
+  },
+  {
+    "kind": "proof",
+    "chain": "bsc-testnet-fork",
+    "ref": "docs/verify/I1-CORE-CLI.md",
+    "what": "14 Groth16 ZK proofs verified on chain-97 fork: 3× deposit (338–1,148 ms), 4× transact_1x1 (2,166–3,047 ms), 6× transact_1x2 (2,186–3,171 ms), 1× ragequit (1,348 ms); 6/6 single-label spends (G8)",
+    "at": "2026-12-18T12:07:25Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x993e04945ea76857c7073314b63ef90cd415ca87937f1933827145112284fd4a",
+    "what": "I1 Step 1a (anvil-fork-97-i1): Register Alice Keystore auth policy (192,432 gas)",
+    "at": "2026-12-18T12:01:28Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x881f15d371dad14deac7a1936c139c9f462e5326e01898b086710b36fdf97dbe",
+    "what": "I1 Step 1b (anvil-fork-97-i1): Register Alice Keystore viewing key (50,693 gas)",
+    "at": "2026-12-18T12:01:29Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xc38f11dee7d5cf19e25e7fdeb255c12f3c97029334f1059b429da6ae5bea8609",
+    "what": "I1 Step 1c (anvil-fork-97-i1): Register Bob Keystore auth policy (226,044 gas)",
+    "at": "2026-12-18T12:01:30Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x5576f34e69384b23d962098d0215edb02742f28b7cf5e71a2abcd22bba282e43",
+    "what": "I1 Step 1d (anvil-fork-97-i1): Register Bob Keystore viewing key (50,693 gas)",
+    "at": "2026-12-18T12:01:31Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xffe8cc11cd38d0253ceeac6bde1c5528e961bcf31af8c910639b63b29cca888a",
+    "what": "I1 Step 2 (anvil-fork-97-i1): Alice deposits 0.15 native BNB into Privacy Pools v2 (493,441 gas, deposit proof 1.15 s)",
+    "at": "2026-12-18T12:01:35Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x916b450bd1ccda45675fe4893c1ee89f2c238ea2b59fd9c8bdd9a087d845aba4",
+    "what": "I1 Step 3 (anvil-fork-97-i1): Twofold ASP publishes batch root update (102,308 gas, root verified locally)",
+    "at": "2026-12-18T12:02:04Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635",
+    "what": "I1 Step 4 (anvil-fork-97-i1): Relayed in-pool private transfer Alice -> Bob 0.04 BNB (shape 1x2, 783,878 gas)",
+    "at": "2026-12-18T12:02:12Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xdcbea387211d89dc2d74720e664c17a08e04e03cf3f6eeb07c2449c8bf207c25",
+    "what": "I1 Step 5 (anvil-fork-97-i1): Atomic ERC-5564 stealth payment relay-and-announce 0.015 BNB (shape 1x1, 718,387 gas)",
+    "at": "2026-12-18T12:02:44Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xb98742e2bdfb6ba607442de1d9483dde19504fa7f3f2c3c4b6cb2c606d6b8947",
+    "what": "I1 Step 6 (anvil-fork-97-i1): Pay EIP-712 signed payment request after Keystore verification 0.01 BNB (shape 1x2, 782,678 gas)",
+    "at": "2026-12-18T12:03:15Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xc69fdea24dfb19fc38eb31a501dbc2eafb7bc3afdacd928cfae51869b0e8a1a6",
+    "what": "I1 Step 7 (anvil-fork-97-i1): Relayed withdrawal by Bob to fresh address 0.02 BNB, Bob nonce unchanged (shape 1x1, 712,625 gas)",
+    "at": "2026-12-18T12:03:47Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x99b9cc5271072b364771bb30a26c44ee3189928c7326d1f5f775a03f6880fb7e",
+    "what": "I1 Step 8a (anvil-fork-97-i1): Fund note for cold unfunded recipient Dave (777,726 gas)",
+    "at": "2026-12-18T12:04:18Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x2885d75006251c4d07a1de2235b5b4a1db7c9accb8e71437da926ef635dd55f8",
+    "what": "I1 Step 8b (anvil-fork-97-i1): Atomic cold register-and-withdrawal for Dave (0 balance, 0 nonce, 0.015 BNB out, shape 1x1, 921,859 gas)",
+    "at": "2026-12-18T12:04:50Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x47de6434253c12e70e5698d160995016bfa98266c8cd15971aac516d8740473d",
+    "what": "I1 Step 9a (anvil-fork-97-i1): Simulated native BNB yield deposit via PPRouter -> ppWETH (748,917 gas, 0 amount-bearing RPC calls)",
+    "at": "2026-12-18T12:05:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xb05f27cb6b53604e466b7de03de1217bcfaf4b3d1e795078a78c8c4b86605555",
+    "what": "I1 Step 9b (anvil-fork-97-i1): Twofold ASP approves simulated yield deposit leaf (85,208 gas)",
+    "at": "2026-12-18T12:05:06Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xa6e2ee2ef3c815b7775918ed5841a95d71ef21bb6ebbd4dc6693e354675bc303",
+    "what": "I1 Step 9c (anvil-fork-97-i1): Relayed yield withdrawToUnderlying returning native BNB (0 WBNB left, shape 1x1, 887,548 gas)",
+    "at": "2026-12-18T12:05:20Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0xe639bd08853a33de3717df87f4187325777375d49ee486bd5e1ff3cf615a6378",
+    "what": "I1 Step 10a (anvil-fork-97-i1): Unapproved 0.005 BNB deposit for ragequit demonstration (535,184 gas)",
+    "at": "2026-12-18T12:05:35Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet-fork",
+    "ref": "0x19d77391ce58b722533527e3e583f5cd487a3205ad87b7286e86bc878a15ddae",
+    "what": "I1 Step 10b (anvil-fork-97-i1): Public ragequit exit of unapproved deposit (481,968 gas, note EXITED)",
+    "at": "2026-12-18T12:05:47Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "infra/chain97/deployments/bsc-testnet.json",
+    "what": "Live BSC Testnet (chain 97) full deployment manifest: 69 txs (40 core + 9 swaps + 20 yield, blocks 149,224,487–149,225,256, 62.70M gas total), 6/6 core contracts Sourcify exact match (AccessRouter, Keystore, ASPRegistry, PoolVault, Entrypoint, PrivacyPoolRelay)",
+    "at": "2026-12-18T16:26:30Z"
+  },
+  {
+    "kind": "proof",
+    "chain": "bsc-testnet",
+    "ref": "infra/chain97/deployments/bsc-testnet.json",
+    "what": "Live BSC Testnet (chain 97) Groth16 deposit ZK proof verified on-chain in 956 ms (0.001 tBNB shielded into PoolVault 0x30fe0EfCE7931Fb3725F136F280a9833aB880661; PoolVault.roots(0) = 0x0072db24...86a22e4)",
+    "at": "2026-12-18T16:30:35Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x07c36132b45531d908e78c6ac5e0d3138279b1869830c3e5c955e7e6809e896b",
+    "what": "Live BSC Testnet (chain 97): Deploy PoolVault ERC1967Proxy at 0x30fe0EfCE7931Fb3725F136F280a9833aB880661 (block 149,224,748, 934,789 gas)",
+    "at": "2026-12-18T16:22:30Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x54c20b808dbbccb2aaeaa2301e42fa523bcd6e8ec830c27b34715d8d6da3307a",
+    "what": "Live BSC Testnet (chain 97): Deploy Entrypoint ERC1967Proxy at 0xc44552568173265c7c85c7DFD92a6128885CFBB0 (block 149,224,760, 166,418 gas)",
+    "at": "2026-12-18T16:22:40Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x0c79e47aac77b6daf7ac2192c13559201f7b832a7ac6859d312037fb881949c4",
+    "what": "Live BSC Testnet (chain 97): Deploy Keystore ERC1967Proxy at 0x7E803910E04fAa4241061237f7cc742774da7284 (block 149,224,507, 238,796 gas)",
+    "at": "2026-12-18T16:20:30Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x8f38bac9324e506dda280115524ce4cc1ff042a8b9db7b09c78f81c28591e5bb",
+    "what": "Live BSC Testnet (chain 97): Deploy ASPRegistry ERC1967Proxy at 0xDa04E01cAD346Fd3F2E2d27F1F9EB4b1287F7B4E (block 149,224,522, 143,844 gas)",
+    "at": "2026-12-18T16:20:42Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xcc9a58e1fae7837d76d8c32c3f0cfb4cefe43aa21dc0c93009f4f9260307e31d",
+    "what": "Live BSC Testnet (chain 97): Deploy PrivacyPoolRelay at 0xAd81D0fcaBAA5925cf48Ac17dDb450f73A264f9e (block 149,224,768, 1,506,131 gas, Sourcify verified)",
+    "at": "2026-12-18T16:22:48Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x53b42d4c562116b9f34fb81f984735edcca57b6ec06146201f53e741405a8478",
+    "what": "Live BSC Testnet (chain 97): Deploy RelaySwaps at 0xaD0DF1a21E102B40FAeE16ef49B5797cb814DEce (block 149,224,916, 3,813,893 gas)",
+    "at": "2026-12-18T16:24:10Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xf43a9ff22984d22af2cd8a56592295420bbefd5560c9a653e3c77cf2603c04c4",
+    "what": "Live BSC Testnet (chain 97): Deploy simulated native yield PPRouter at 0x8A6CeDde39810d3F278fB96566fB25d589F93e34 over ppWETH 0xAc7B0851723DdFbb34cfD8D81fb7cD250899c52D (block 149,225,162, 2,187,616 gas)",
+    "at": "2026-12-18T16:25:20Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x00cdbd269bb81da2616ba3d06e7f9fb71b145f961f1931234c70ffc623bec883",
+    "what": "Live BSC Testnet Smoke 1a: Register deployer Keystore auth policy on 0x7E803910E04fAa4241061237f7cc742774da7284 (block 149,225,807, 192,432 gas)",
+    "at": "2026-12-18T16:30:22Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x1c6ecb14f6b3199d42ec0a17823edf4adc28f7711ec4eb87aabf997b81a899de",
+    "what": "Live BSC Testnet Smoke 1b: Register deployer Keystore viewing key on 0x7E803910E04fAa4241061237f7cc742774da7284 (block 149,225,812, 50,693 gas)",
+    "at": "2026-12-18T16:30:27Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x46efd3457525e78850fa1c8dc090ca6db502b23b3becea5ee88a627a2519f883",
+    "what": "Live BSC Testnet Smoke 2: Shield 0.001 native tBNB via Entrypoint.deposit with real Groth16 proof (956 ms, block 149,225,819, 493,465 gas)",
+    "at": "2026-12-18T16:30:35Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x0b58d10e0f6000f43633805607cf7209920ce664728ddac572d691fdb5316843",
+    "what": "Live BSC Testnet Smoke 3: Publish ASP association-set root 0x0ca90651...5f74e4 via ASPRegistry.updateASPRoot (block 149,225,832, 102,188 gas)",
+    "at": "2026-12-18T16:30:42Z"
+  }
+]

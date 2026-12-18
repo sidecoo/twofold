@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Twofold browser probe</title>
+<script type="importmap">
+{ "imports": {
+  "@nymproject/mix-tunnel": "/node_modules/@nymproject/mix-tunnel/dist/esm/index.js",
+  "@nymproject/mix-fetch": "/node_modules/@nymproject/mix-fetch/dist/index.js",
+  "@nymproject/mix-websocket": "/node_modules/@nymproject/mix-websocket/dist/index.js"
+} }
+</script>
+<pre id="log"></pre>
+<script type="module">
+import { setupMixTunnel, mixFetch } from '@nymproject/mix-fetch';
+import { MixWebSocket } from '@nymproject/mix-websocket';
+const out = { steps: [] };
+window.__result = out;
+const log = (m) => { document.getElementById('log').textContent += m + '\n'; };
+async function step(name, fn) {
+  const t0 = performance.now();
+  try { const v = await fn(); out.steps.push({ name, ok: true, ms: Math.round(performance.now() - t0), v }); log(`OK ${name}`); }
+  catch (e) { out.steps.push({ name, ok: false, ms: Math.round(performance.now() - t0), e: String(e?.message ?? e) }); log(`ERR ${name} ${e}`); }
+}
+await step('setup', async () => { out.tReadyStart = Date.now(); await setupMixTunnel({ connectTimeoutMs: 300000, iprAttemptTimeoutMs: 30000, iprMaxAttempts: 10 }); out.tReady = Date.now(); return 'ready'; });
+await step('ipify', async () => (await (await mixFetch('https://api.ipify.org?format=json')).json()).ip);
+const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] });
+for (let i = 0; i < 3; i++) await step('rpc eth_blockNumber ' + i, async () => (await (await mixFetch('https://bsc-testnet-rpc.publicnode.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).json()).result);
+await step('ws newHeads 15s', async () => {
+  let heads = 0; const ws = new MixWebSocket('wss://bsc-testnet-rpc.publicnode.com');
+  ws.addEventListener('message', (ev) => { const d = typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data); if (d.includes('eth_subscription')) heads++; });
+  await ws.opened(); await ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['newHeads'] }));
+  await new Promise((r) => setTimeout(r, 15000)); await ws.close().catch(() => {}); return { heads };
+});
+out.done = true;
+</script>

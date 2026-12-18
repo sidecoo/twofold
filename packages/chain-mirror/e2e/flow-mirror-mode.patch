@@ -1,0 +1,139 @@
+--- a/infra/chain97/flow.ts
++++ b/infra/chain97/flow.ts
+@@ -11,7 +11,10 @@
+ //   8. extra: Alice ragequits an unapproved deposit                (ragequit proof)
+ //
+ // Every step, proof and transaction is timed; the run is written to .state/<NETWORK>/flow-<time>.json.
+-// Usage: RPC_URL=... NETWORK=anvil-fork-97|bsc-testnet ./node_modules/.bin/tsx flow.ts
++// Usage: RPC_URL=... NETWORK=anvil-fork-97|bsc-testnet ./node_modules/.bin/tsx flow.ts [--mirror]
++//   --mirror  inject @twofold/chain-mirror (packages/chain-mirror) with PoolSessionBuilder.withRpcInteractor():
++//             note, nullifier and Keystore reads are answered locally, the RPC sees only epoch-aligned bulk
++//             reads (EPOCH_BLOCKS, default 1000); the mirror is verified against the on-chain roots at the end.
+ import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+ 
+@@ -20,6 +23,7 @@
+     CryptoService,
+     Groth16Prover,
+     HTTPClient,
++    HttpASPDataProvider,
+     NATIVE_ASSET_ADDRESS,
+     NoteStatus,
+     PoolSessionBuilder,
+@@ -31,6 +35,7 @@
+     type Hash,
+     type Hex,
+     type IGroth16Prover,
++    type IRPCInteractor,
+     type Note,
+     type ProtocolKeys,
+     type RelayerChainDetails,
+@@ -53,6 +58,11 @@
+     readKey,
+ } from "./lib/env.js";
+ 
++const MIRROR = process.argv.includes("--mirror");
++const EPOCH_BLOCKS = BigInt(process.env.EPOCH_BLOCKS ?? 1000);
++type ChainMirrorModule = typeof import("../../packages/chain-mirror/src/index.js");
++let mirror: Awaited<ReturnType<ChainMirrorModule["createChainMirror"]>> | undefined;
++
+ const DEPOSIT = parseEther(process.env.DEPOSIT_BNB ?? (IS_FORK ? "0.1" : "0.01"));
+ const SEND_TO_BOB = (DEPOSIT * 40n) / 100n;
+ const WITHDRAW = (SEND_TO_BOB * 3n) / 4n; // the rest of Bob's note covers the relayer fee and stays shielded
+@@ -277,8 +287,34 @@
+     return { name, address, keys, wallet };
+ }
+ 
++function aspProvider(): HttpASPDataProvider {
++    return new HttpASPDataProvider({ aspUrl: ASP_URL, chainId: deployment.chainId, entrypointAddress: deployment.contracts.entrypoint, httpClient: new HTTPClient() });
++}
++
++/** --mirror: one chain mirror for the run, its upstream a plain ViemRPCInteractor (no minFromBlock: it would unalign ranges). */
++async function startMirror(): Promise<void> {
++    const { createChainMirror, MemoryStore, viemBlockSource } = (await import("../../packages/chain-mirror/src/index.js")) as ChainMirrorModule;
++    mirror = await createChainMirror({
++        chainId: deployment.chainId,
++        deployment: {
++            poolVault: deployment.contracts.poolVault,
++            entrypoint: deployment.contracts.entrypoint,
++            keystore: deployment.contracts.keystore,
++            aspRegistry: deployment.contracts.aspRegistry,
++            relay: deployment.contracts.privacyPoolRelay,
++        },
++        deploymentBlock: BigInt(deployment.deploymentBlock),
++        epochBlocks: EPOCH_BLOCKS,
++        upstream: new ViemRPCInteractor({ publicClient: publicClient as never, chunkSize: LOGS_CHUNK }),
++        asp: aspProvider(),
++        store: new MemoryStore(),
++        blocks: viemBlockSource(publicClient as never),
++    });
++    await mirror.sync();
++}
++
+ function session(who: Actor, relayer: RelayerInfo) {
+-    return PoolSessionBuilder.fromConfig({
++    const base = {
+         chainId: deployment.chainId,
+         rpcUrl: RPC_URL,
+         ownerAddress: who.address,
+@@ -290,19 +326,26 @@
+             relaySwapsAddress: zeroAddress as Address,
+         },
+         deploymentBlock: bigintToHex(BigInt(deployment.deploymentBlock)),
+-        aspUrl: ASP_URL,
+         relayers: [relayer],
+         protocolKeys: who.keys,
+         circuitArtifactsDir: CIRCUITS_DIR,
+-        walletInteractor: { type: "viem", walletClient: who.wallet as never },
+-    })
+-        .withRpcInteractor(
+-            new ViemRPCInteractor({
+-                publicClient: publicClient as never,
+-                chunkSize: LOGS_CHUNK,
+-                minFromBlock: BigInt(deployment.deploymentBlock),
+-            }),
+-        )
++        walletInteractor: { type: "viem" as const, walletClient: who.wallet as never },
++    };
++    if (mirror) {
++        // The builder refuses aspUrl next to an ASP provider; the mirror's provider answers note events locally.
++        return PoolSessionBuilder.fromConfig(base)
++            .withRpcInteractor(mirror.rpcInteractor())
++            .withAspDataProvider(mirror.aspDataProvider(aspProvider()))
++            .withGroth16Prover(prover)
++            .create();
++    }
++    const rpcInteractor: IRPCInteractor = new ViemRPCInteractor({
++        publicClient: publicClient as never,
++        chunkSize: LOGS_CHUNK,
++        minFromBlock: BigInt(deployment.deploymentBlock),
++    });
++    return PoolSessionBuilder.fromConfig({ ...base, aspUrl: ASP_URL })
++        .withRpcInteractor(rpcInteractor)
+         .withGroth16Prover(prover)
+         .create();
+ }
+@@ -335,6 +378,11 @@
+     log(`network ${NETWORK} rpc ${RPC_URL} pool ${deployment.contracts.poolVault} deploy block ${deployment.deploymentBlock}`);
+     const fromBlock = bigintToHex(await publicClient.getBlockNumber());
+ 
++    if (MIRROR) await step("0. mirror: sync from the deploy block", async () => {
++        await startMirror();
++        return { syncedTo: mirror!.syncedTo, epochBlocks: EPOCH_BLOCKS };
++    });
++
+     const setup = await step("setup: relayer discovery, key derivation, sessions", async () => {
+         const relayer = await loadRelayer();
+         const alice = await actor("alice", "ALICE_PRIVATE_KEY");
+@@ -492,6 +540,11 @@
+         return { aliceActive: bnb(await sum(aliceSession)), bobFreshActive: bobNote ? bnb(await sum(bobNote.session)) : "n/a" };
+     }, { optional: true });
+ 
++    if (mirror) await step("mirror: verify() against the on-chain roots", async () => {
++        await mirror!.verify();
++        return { syncedTo: mirror!.syncedTo, findings: mirror!.findings };
++    });
++
+ }
+ 
+ main()

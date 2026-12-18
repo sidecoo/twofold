@@ -1,0 +1,784 @@
+[
+  {
+    "kind": "benchmark",
+    "chain": "local-host",
+    "ref": "pnpm-install",
+    "what": "pnpm 10.27 install --frozen-lockfile of the upstream monorepo (1550 packages)",
+    "at": "2026-12-18T07:04:00Z",
+    "ms": 172800
+  },
+  {
+    "kind": "benchmark",
+    "chain": "local-host",
+    "ref": "forge-build",
+    "what": "forge build --skip test of upstream contracts (166 files, solc 0.8.32 via-ir)",
+    "at": "2026-12-18T07:10:00Z",
+    "ms": 91000
+  },
+  {
+    "kind": "benchmark",
+    "chain": "local-host",
+    "ref": "turbo-build-relayer-deps",
+    "what": "turbo build of relayer workspace deps (core-sdk, evm-sdk, stellar-sdk, dust-rescue-prover, ...); turbo 4m14s, wall incl. npx",
+    "at": "2026-12-18T07:16:00Z",
+    "ms": 351000
+  },
+  {
+    "kind": "benchmark",
+    "chain": "local-host",
+    "ref": "nest-build-relayer",
+    "what": "nest build (webpack 138 s) of packages/relayer/relayer, wall incl. npx",
+    "at": "2026-12-18T07:24:00Z",
+    "ms": 414000
+  },
+  {
+    "kind": "benchmark",
+    "chain": "anvil-fork-97",
+    "ref": "deploy-fork",
+    "what": "deploy.sh on the fork: 40 txs, 32195075 gas, compile cached",
+    "at": "2026-12-18T07:43:03.227Z",
+    "ms": 56000
+  },
+  {
+    "kind": "benchmark",
+    "chain": "anvil-fork-97",
+    "ref": "services-ready",
+    "what": "start-asp.sh + start-relayer.sh until /health and /v1/ping answer",
+    "at": "2026-12-18T07:43:54Z",
+    "ms": 30000
+  },
+  {
+    "kind": "benchmark",
+    "chain": "anvil-fork-97",
+    "ref": "flow-total",
+    "what": "flow.ts clean run 3: steps 1-8 in-process",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 130251
+  },
+  {
+    "kind": "benchmark",
+    "chain": "anvil-fork-97",
+    "ref": "flow-wall",
+    "what": "flow.ts clean run 3 wall clock incl. tsx + SDK module load (~27 s)",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 157418
+  },
+  {
+    "kind": "benchmark",
+    "chain": "anvil-fork-97",
+    "ref": "anvil_mine-70",
+    "what": "anvil_mine 70 blocks on the publicnode fork (finality settle used by discovery)",
+    "at": "2026-12-18T07:47:20Z",
+    "ms": 21512
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x7e435db67438d838102be15a531a452862ad7e7c894aa1b555dbcaefb918f7a9",
+    "what": "deploy: CREATE2 LeanIMT -> 0x5e41591fa585570de027d77c07fe36a68e6aaa64",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "1184590",
+    "block": "149155471"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x1c10c743258b3e9cff542b9fb8b8922a44a626c616d282dc5874ee95ee383d60",
+    "what": "deploy: CREATE AccessRouter -> 0xd77e352cb435f430c74f31f6bd340c7ee533a7e8",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "627758",
+    "block": "149155472"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x9f43ed606caf67f3d661c8571b987865e35c717f20f610dfd485586d77c51fa8",
+    "what": "deploy: CREATE Keystore -> 0x92793e465be915a6c8cef2b67baf6a350847ca5e",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "2538569",
+    "block": "149155473"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x90e6c74a6e52719f27877d1d131500111f26c7f4be59ff9059babcdcb4d5cb75",
+    "what": "deploy: CREATE ERC1967Proxy -> 0xe00207ff03b227002fa45e2bb35a96c0e86a1d11",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "238796",
+    "block": "149155474"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x83e15989ca5a3a6251dc5c5220f0ac6cef91bf526bee9e1ce1e4b897a5987554",
+    "what": "deploy: CREATE ASPRegistry -> 0xed1b84b558f3ba89a8c60be134ea1c7c00cd967c",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "1090761",
+    "block": "149155475"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x4318c0e22c1f2452837656f081692b3ea7803eec3d9cb3a7f3a97bc148321738",
+    "what": "deploy: CREATE ERC1967Proxy -> 0x7cfc35b82fee38726a1469fad8766576f4ce8ab2",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "143832",
+    "block": "149155476"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x50be43a6767f35feb29a94ecc6ddbe8aad8a5cec233ab438f244eeba175f04db",
+    "what": "deploy: CREATE RagequitVerifier -> 0x1cbc040a7cf5832e55b00b0e54436bc0a333f0b1",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "507516",
+    "block": "149155477"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x28bcbd60026656cb40b6ffb4c883d872fa81aab382681ec5a2899e96044fe354",
+    "what": "deploy: CREATE DepositVerifier -> 0xe74215d53a1c71e55418e6e82291853face88b9c",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "410813",
+    "block": "149155478"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xe7d1cb3a104cca5f2c08ae00f97881e9f40ff56c6c601a5b960a157c9310ba0f",
+    "what": "deploy: CREATE PoolVault -> 0xbb7ea0990e16d3decce0d2268eb6d264ce54beb4",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "3678291",
+    "block": "149155479"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x1a62d91c0f721f6389740314fbb8c1ca36482e6d31662f899e0b35ee25ae1dfb",
+    "what": "deploy: CREATE Transact1x1Verifier -> 0x171c1b3b262f31acbdc53b006858c8d408084773",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "542057",
+    "block": "149155480"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x1523d19a8b215d4d76bda5ec9ed6b719be63d62990689207b5966683916f00ce",
+    "what": "deploy: CREATE Transact1x2Verifier -> 0x231d75b237d50172b4d0fd0090e26ba708492785",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "585775",
+    "block": "149155481"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x3c040ba79e0534a5121d983dddce9c29018a6bea5d4904a08dcf34dead59d562",
+    "what": "deploy: CREATE Transact1x3Verifier -> 0x9e3ed330a8a2a83c80600faf4d03314383d0b5db",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "620533",
+    "block": "149155482"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x2996bb92fd8e34ea4a498197461e31d056db22aaf913d228d5de8f810b35fb64",
+    "what": "deploy: CREATE Transact1x4Verifier -> 0x652d7629094419d74e5d131185b1eff24be2d63f",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "663791",
+    "block": "149155483"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xbbb537fd8961b6b6931cbc5047bc5523fe122ff119c43ab082ce3789cf81554f",
+    "what": "deploy: CREATE Transact1x5Verifier -> 0x97d598f3393545c25fc32c2888bc34b3e6e61b72",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "699701",
+    "block": "149155484"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xebdd92bfb0590bab06dd57d7e3db421f1b56efab336a9b9ca4e1349e2acee743",
+    "what": "deploy: CREATE Transact2x1Verifier -> 0xedf596c887746234fcbe05f3cab6dbf1b65ac9a3",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "585751",
+    "block": "149155485"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xe0677653b9ee4961c0f87a01a554efbd4601cafd48ac5dacc438ca59f9df327f",
+    "what": "deploy: CREATE Transact2x2Verifier -> 0x7c04006b3d7885b3f5e8ea33df09538b5d87ef0b",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "620803",
+    "block": "149155486"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x2c2eef67189445db72f45e47d71f20e83be3afc47f0c764a614f43643a67d71e",
+    "what": "deploy: CREATE Transact2x3Verifier -> 0xc8616a8856a4b3564ad6b4ce2832a2cfcfee61cf",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "663587",
+    "block": "149155487"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x78c2a1be9137181bcd459610150c523f8ef6ee2c64b1bdcb5e7396182d546b8a",
+    "what": "deploy: CREATE Transact2x4Verifier -> 0x0d4965943d15cd4b8d987fa2102146cb72894e5b",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "699713",
+    "block": "149155488"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x93ab9f732d65b6e75589cd4da5fa47aff244283f1d05a42458bab3fd6b8590c0",
+    "what": "deploy: CREATE Transact2x5Verifier -> 0x84158046f672b217a6d8d6a8e2a200d69b3ba231",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "735611",
+    "block": "149155489"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x66a9fa283f9b916e639c51cd28afbe96464b0631262a880bb24c4aec52241c99",
+    "what": "deploy: CREATE Transact3x1Verifier -> 0xcf5836e8f3efce73f6764b848926ec67dfd05665",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "620779",
+    "block": "149155490"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x2c5c27da41e7e190833482280b3c0ff2ee5a02846cf98dfebf2cbd2fe8c2225a",
+    "what": "deploy: CREATE Transact3x2Verifier -> 0x5986bac000752a72faf59db32849bdbf1f540583",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "663683",
+    "block": "149155491"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x81a1b9d5cb5a90f5e23c8b6d2a85bb3a86ab05212f4e6702915f49e4e55c7f28",
+    "what": "deploy: CREATE Transact3x3Verifier -> 0x835a6aaedd9ebceee3eb81925aaa52fba7785de9",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "699701",
+    "block": "149155492"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xea14bf7639587b8a3c5fffbff7bea63f4f8a4f0bda1c16af929684484df2b05a",
+    "what": "deploy: CREATE Transact3x4Verifier -> 0xbcac68d1fb4667b94bdac1d468eca98888374134",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "735143",
+    "block": "149155493"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x432d24534ce4a45fc1fe1453e86b22b999ab69ec66ff309899a9c6e1f2a26775",
+    "what": "deploy: CREATE Transact3x5Verifier -> 0x1407e69119cc9fbb86cbb7acd47f24007a5a1cb2",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "771437",
+    "block": "149155494"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x140826b4b1b8b97d9cb6773f3e2996b008a047c3460bb85e72d0fc27c815d496",
+    "what": "deploy: CREATE Transact4x1Verifier -> 0x74658386121a81bf3c08712b691c36310aa0f3dc",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "663599",
+    "block": "149155495"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x72cb7653a9b488dbd761d71cd32a9ba35bbfc95c21ec63a60c4c8733ea8e31eb",
+    "what": "deploy: CREATE Transact4x2Verifier -> 0xecbb19ca7853334c96c3fa3e68fd3d64aef1969d",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "699449",
+    "block": "149155496"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x851722447638a2d7ef91c4b8197e06a3a9cef208f10c0939d3f0920c08fe9ed5",
+    "what": "deploy: CREATE Transact4x3Verifier -> 0xa65011c9cee49d7872a46913869721e086caeaca",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "735371",
+    "block": "149155497"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x68997643a2769d096526bea8a990d38921a9c66dcc7b0765c5c8a691d9fb0ee9",
+    "what": "deploy: CREATE Transact4x4Verifier -> 0x9f3892c53a93a6825f4888a16b0c648620e84ed8",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "771257",
+    "block": "149155498"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x238a95c3a9fce4b42f66ea520d8bac0cb0a019a267bbff2d8ca8ac186e2763d5",
+    "what": "deploy: CREATE Transact4x5Verifier -> 0x459097eefd71bfcb36f312cc65670b757576c162",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "807395",
+    "block": "149155499"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x16c646667f9f4f7992c8cfccffb816cf76503c34e7a9b6804cc87040ff61fdc5",
+    "what": "deploy: CREATE Transact5x1Verifier -> 0xa491fb5afe75252ac1ad922e42a8efdb34341e89",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "699485",
+    "block": "149155500"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x69cd8f87a2964526589e7cc498b7b7871445b35860612a16957bd8e33050d175",
+    "what": "deploy: CREATE Transact5x2Verifier -> 0x66467f86db78a0e78a007411aad9ffbd685ebe00",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "735575",
+    "block": "149155501"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xca8fbc343d094d8f2267c6f22cb2f9e30fbd761886a29407dade57eb315c3f93",
+    "what": "deploy: CREATE Transact5x3Verifier -> 0x8e12a0b443ac1cd698dee7c6ed86d7ece3941ea1",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "771245",
+    "block": "149155502"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x2107a8e5d7b7257efd32d9df995366ad720096f62c666d0ca42bcf5e15bc5bdc",
+    "what": "deploy: CREATE Transact5x4Verifier -> 0x85ed1083c4fcdbd66297a9b787f4c5b9957f41ea",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "806915",
+    "block": "149155503"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xdb8b37d901b454f12bbb66dddd7cd1d5ce8566aa1864fa6eba846159de9115f7",
+    "what": "deploy: CREATE Transact5x5Verifier -> 0xb3b6579adc3f0ba51b323f7d3bfd90c09df4f126",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "843072",
+    "block": "149155504"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x002abe7b2484a00e43eac080e344d0bf40519d54cc85221ed943fb6a7cd0f423",
+    "what": "deploy: CREATE ERC1967Proxy -> 0x4e824723d59eb8392b577dc5114da4ddb46d59fe",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "934717",
+    "block": "149155505"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x28af47fcc07999349de2e0b51ec92e59e7ead16c83687b221ed5eada6eff1d41",
+    "what": "deploy: CREATE Entrypoint -> 0x72bac3246816df9ad85b2774d9f6b99f52a67a43",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "1570091",
+    "block": "149155506"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xf36cbf9c73b936e1690264cf551fd4e2a13547b9f444d0e1465812db3b1ac203",
+    "what": "deploy: CREATE ERC1967Proxy -> 0x03fd87856ee08e65852182877f667586e392bf6b",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "166418",
+    "block": "149155507"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xdfa33ea0cbaea43f7fb4abd15b24c42dae27f31db7e64aea12230abfd24618d7",
+    "what": "deploy: CREATE PrivacyPoolRelay -> 0xe3577ad752a752d910fdf157a483bce0043e1729",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "1506131",
+    "block": "149155508"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x404bd8ff4eb3657b4cfe1b569652fa2b6899049daa6faeabc3a7ee79e7f133a4",
+    "what": "deploy: CALL AccessRouter -> 0xd77e352cb435f430c74f31f6bd340c7ee533a7e8",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "51084",
+    "block": "149155509"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x82263eb1d420419207219df449b796a5ff2ce26ecce2589ab8f3f3fffc1d7448",
+    "what": "deploy: CALL ERC1967Proxy -> 0x03fd87856ee08e65852182877f667586e392bf6b",
+    "at": "2026-12-18T07:43:03.227Z",
+    "gasUsed": "104280",
+    "block": "149155510"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x993e04945ea76857c7073314b63ef90cd415ca87937f1933827145112284fd4a",
+    "what": "[clean run] alice registers keystore (setAuthPolicy + viewing key), sent by 0x2908B3BEa31cec0931be5f6682772D59c2826E66",
+    "at": "2026-12-18T07:44:29.920Z",
+    "gasUsed": "192432",
+    "block": "149155511"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x881f15d371dad14deac7a1936c139c9f462e5326e01898b086710b36fdf97dbe",
+    "what": "[clean run] alice registers keystore (setAuthPolicy + viewing key), sent by 0x2908B3BEa31cec0931be5f6682772D59c2826E66",
+    "at": "2026-12-18T07:44:29.924Z",
+    "gasUsed": "50693",
+    "block": "149155512"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xc38f11dee7d5cf19e25e7fdeb255c12f3c97029334f1059b429da6ae5bea8609",
+    "what": "[clean run] bob registers keystore (setAuthPolicy + viewing key), sent by 0xFE629b86a1296434233400E8F5D77a194775B2ef",
+    "at": "2026-12-18T07:44:31.424Z",
+    "gasUsed": "226044",
+    "block": "149155513"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x5576f34e69384b23d962098d0215edb02742f28b7cf5e71a2abcd22bba282e43",
+    "what": "[clean run] bob registers keystore (setAuthPolicy + viewing key), sent by 0xFE629b86a1296434233400E8F5D77a194775B2ef",
+    "at": "2026-12-18T07:44:31.425Z",
+    "gasUsed": "50693",
+    "block": "149155514"
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "deposit",
+    "what": "[clean run] Groth16 fullProve deposit during \"2. Alice deposits native BNB\"",
+    "at": "2026-12-18T07:44:33.308Z",
+    "ms": 1854
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x879c0e882a2effaa29cf6e858d8f391585d2c8701a601f81c77bc4641d9fa0de",
+    "what": "[clean run] Alice deposits 0.1 BNB (Entrypoint.deposit, deposit proof)",
+    "at": "2026-12-18T07:44:34.926Z",
+    "gasUsed": "493477",
+    "block": "149155515"
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x3447dd2119393cd35c3977042e1dfad58362ac8239f08d87ae3cc1515140432e",
+    "what": "[clean run] ASP postman publishes the association-set root (ASPRegistry.updateASPRoot)",
+    "at": "2026-12-18T07:44:35.228Z",
+    "gasUsed": "102188",
+    "block": "149155516"
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[clean run] Groth16 fullProve transact_1x2 during \"4. Alice sends BNB to Bob inside the pool (relayed)\"",
+    "at": "2026-12-18T07:44:56.766Z",
+    "ms": 2462
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[clean run] Groth16 fullProve transact_1x2 during \"4. Alice sends BNB to Bob inside the pool (relayed)\"",
+    "at": "2026-12-18T07:44:59.535Z",
+    "ms": 2730
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x0f2be350de917dc002fbca367b9a1ca0ef44113687d2545adcc42e0dc78aae10",
+    "what": "[clean run] relayer submits Alice's private transfer of 0.04 BNB to Bob (sender 0x4aa9c60a95408b88a0af801f1ac302ad341f35cb)",
+    "at": "2026-12-18T07:45:00.491Z",
+    "gasUsed": "783890",
+    "block": "149155587"
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x1",
+    "what": "[clean run] Groth16 fullProve transact_1x1 during \"6. Bob withdraws through the relayer to a fresh address\"",
+    "at": "2026-12-18T07:45:26.429Z",
+    "ms": 2831
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x58abcc0d32ed009bf86df83dd88d777ff9f2f369a2a80c8334262178cc57bed3",
+    "what": "[clean run] relayer submits Bob's withdrawal of 0.03 BNB to fresh 0x2656759d9D3485f52348e0fDe560DA4E8124C0ad (sender 0x4aa9c60a95408b88a0af801f1ac302ad341f35cb)",
+    "at": "2026-12-18T07:45:27.332Z",
+    "gasUsed": "706583",
+    "block": "149155658"
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "0x58abcc0d32ed009bf86df83dd88d777ff9f2f369a2a80c8334262178cc57bed3",
+    "what": "[clean run] recipient received exactly 0.03 BNB; Bob nonce 2->2; tx.from = relayer",
+    "at": "2026-12-18T07:45:27.332Z"
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[clean run] Groth16 fullProve transact_1x2 during \"7. payment request: Bob requests, Alice pays, Bob finds it by tag\"",
+    "at": "2026-12-18T07:45:29.796Z",
+    "ms": 2392
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[clean run] Groth16 fullProve transact_1x2 during \"7. payment request: Bob requests, Alice pays, Bob finds it by tag\"",
+    "at": "2026-12-18T07:45:32.777Z",
+    "ms": 2952
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0xf8ebe0d5e8ad6705a4f750377e173abed7aa2f4a5b090d52b294861f0b920c71",
+    "what": "[clean run] Alice pays Bob's payment request of 0.01 BNB (sender 0x4aa9c60a95408b88a0af801f1ac302ad341f35cb)",
+    "at": "2026-12-18T07:45:33.728Z",
+    "gasUsed": "782726",
+    "block": "149155659"
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "0x1e35db6c636ed4101f6128b3d2c5286e9420f325a3a6e6ec388af8a18be4413d",
+    "what": "[clean run] Bob's requesting session found the payment note by its tag",
+    "at": "2026-12-18T07:45:53.756Z"
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "deposit",
+    "what": "[clean run] Groth16 fullProve deposit during \"8. ragequit: Alice exits an unapproved deposit without the ASP\"",
+    "at": "2026-12-18T07:45:54.137Z",
+    "ms": 369
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x5cb74a2809c21bf7bacc5902f5153f42cfcacffac1815c448d25299f2a8d070f",
+    "what": "[clean run] Alice deposits 0.005 BNB that the ASP never approves",
+    "at": "2026-12-18T07:45:55.005Z",
+    "gasUsed": "514134",
+    "block": "149155730"
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "ragequit",
+    "what": "[clean run] Groth16 fullProve ragequit during \"8. ragequit: Alice exits an unapproved deposit without the ASP\"",
+    "at": "2026-12-18T07:45:56.112Z",
+    "ms": 1080
+  },
+  {
+    "kind": "tx",
+    "chain": "anvil-fork-97",
+    "ref": "0x59db052225779a41788a42371eb8053aa9542775e752b264d5e89f9a035ec329",
+    "what": "[clean run] Alice ragequits 0.005 BNB (PoolVault.ragequit, ragequit proof)",
+    "at": "2026-12-18T07:45:56.823Z",
+    "gasUsed": "476829",
+    "block": "149155731"
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "setup: relayer discovery, key derivation, sessions",
+    "what": "[clean run] step passed in 1107 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 1107
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "1. register keystore: alice",
+    "what": "[clean run] step passed in 1883 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 1883
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "1. register keystore: bob",
+    "what": "[clean run] step passed in 1501 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 1501
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "2. Alice deposits native BNB",
+    "what": "[clean run] step passed in 3501 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 3501
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "3. ASP approves Alice's deposit label",
+    "what": "[clean run] step passed in 19212 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 19212
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "4. Alice sends BNB to Bob inside the pool (relayed)",
+    "what": "[clean run] step passed in 6353 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 6353
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "5. Bob (fresh session) discovers the note with his viewing key",
+    "what": "[clean run] step passed in 22731 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 22731
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "6. Bob withdraws through the relayer to a fresh address",
+    "what": "[clean run] step passed in 4108 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 4108
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "7. payment request: Bob requests, Alice pays, Bob finds it by tag",
+    "what": "[clean run] step passed in 26425 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 26425
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "8. ragequit: Alice exits an unapproved deposit without the ASP",
+    "what": "[clean run] step passed in 23596 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 23596
+  },
+  {
+    "kind": "test",
+    "chain": "anvil-fork-97",
+    "ref": "summary: shielded balances",
+    "what": "[clean run] step passed in 19752 ms",
+    "at": "2026-12-18T07:44:26.854Z",
+    "ms": 19752
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "deposit",
+    "what": "[warm run 2] Groth16 fullProve deposit during \"2. Alice deposits native BNB\"",
+    "at": "2026-12-18T07:38:12.274Z",
+    "ms": 3049
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[warm run 2] Groth16 fullProve transact_1x2 during \"4. Alice sends BNB to Bob inside the pool (relayed)\"",
+    "at": "2026-12-18T07:38:40.903Z",
+    "ms": 4703
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[warm run 2] Groth16 fullProve transact_1x2 during \"4. Alice sends BNB to Bob inside the pool (relayed)\"",
+    "at": "2026-12-18T07:38:44.345Z",
+    "ms": 3388
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x1",
+    "what": "[warm run 2] Groth16 fullProve transact_1x1 during \"6. Bob withdraws through the relayer to a fresh address\"",
+    "at": "2026-12-18T07:39:11.999Z",
+    "ms": 4510
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[warm run 2] Groth16 fullProve transact_1x2 during \"7. payment request: Bob requests, Alice pays, Bob finds it by tag\"",
+    "at": "2026-12-18T07:39:18.599Z",
+    "ms": 5390
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "transact_1x2",
+    "what": "[warm run 2] Groth16 fullProve transact_1x2 during \"7. payment request: Bob requests, Alice pays, Bob finds it by tag\"",
+    "at": "2026-12-18T07:39:23.874Z",
+    "ms": 5058
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "deposit",
+    "what": "[warm run 2] Groth16 fullProve deposit during \"8. ragequit: Alice exits an unapproved deposit without the ASP\"",
+    "at": "2026-12-18T07:39:47.322Z",
+    "ms": 1281
+  },
+  {
+    "kind": "proof",
+    "chain": "anvil-fork-97",
+    "ref": "ragequit",
+    "what": "[warm run 2] Groth16 fullProve ragequit during \"8. ragequit: Alice exits an unapproved deposit without the ASP\"",
+    "at": "2026-12-18T07:39:49.786Z",
+    "ms": 1734
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "deploy.sh DRY_RUN=1",
+    "what": "forge simulation of runLocal() against public chain 97 (publicnode): succeeds, 41,962,446 gas estimated, 0.0041962446 tBNB at 0.1 gwei; forge's own fee estimate is 1 wei, so GAS_PRICE_WEI is pinned",
+    "at": "2026-12-18T07:52:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "probe-getlogs.ts",
+    "what": "eth_getLogs limits: publicnode to-from<=10000 (address required, -32602 above, -32701 above 50000); thirdweb to-from<=1000 (-32005); bnbchain seed node rejects every range (-32005 limit exceeded); SDK getLogsPaginated works with chunk 10000 (publicnode) and 1000 (thirdweb), fails on the seed node after bisecting to 1 block (14 s)",
+    "at": "2026-12-18T07:49:00Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "cast balance 0xF0e025a7F43aa6C66A245BD5D18Df4834D2a858b",
+    "what": "deployer holds 0 tBNB (< 0.05): public chain 97 deploy and flow not run, waiting for tBNB",
+    "at": "2026-12-18T07:47:31Z"
+  }
+]

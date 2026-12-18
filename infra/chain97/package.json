@@ -1,0 +1,13 @@
+{
+  "name": "@twofold/infra-chain97",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted Privacy Pools v2 on BSC testnet (chain 97): deploy, relayer config, mock ASP, end-to-end flow.",
+  "scripts": {},
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "1.1.0",
+    "tsx": "4.20.3",
+    "viem": "2.45.3"
+  }
+}

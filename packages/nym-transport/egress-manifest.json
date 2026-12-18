@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "note": "Transport-level allow list. The application manifest (packages/core/egress-manifest.json) adds the hosts of our own ASP and relayer at wiring time.",
+  "hosts": [
+    { "host": "api.ipify.org", "purpose": "exit-IP echo through the tunnel", "flow": "context check" },
+    { "host": "bsc-testnet-rpc.publicnode.com", "purpose": "BSC testnet RPC (primary)", "flow": "F1 F2 F3" },
+    { "host": "97.rpc.thirdweb.com", "purpose": "BSC testnet RPC (fallback)", "flow": "F1 F3" },
+    { "host": "opbnb-testnet-rpc.bnbchain.org", "purpose": "opBNB testnet RPC", "flow": "provider" },
+    { "host": "bsc-rpc.publicnode.com", "purpose": "BSC mainnet RPC, read-only", "flow": "F12" },
+    { "host": "api-v2.0xbow.io", "purpose": "0xbow ASP, BSC mainnet read-only", "flow": "F12" },
+    { "host": "v2.fastrelay.xyz", "purpose": "0xbow relayer quote, BSC mainnet read-only", "flow": "F12" },
+    { "host": "v2-tor.fastrelay.xyz", "purpose": "0xbow relayer quote (second front end)", "flow": "F12" },
+    { "host": "9.9.9.9", "purpose": "pinned DNS-over-HTTPS resolver (Quad9), through the tunnel", "flow": "DNS" }
+  ],
+  "clearnet": [
+    { "host": "validator.nymtech.net", "reason": "nym-api: topology and IPR discovery at each tunnel setup" },
+    { "host": "*", "port": 9001, "reason": "entry gateway wss, the one outer socket of the tunnel" }
+  ],
+  "rpcCalls": [
+    { "selector": "0xa6232a93", "signature": "isKnownRoot(uint256)", "why": "public root, same question for every user" },
+    { "selector": "0xc2b40ae4", "signature": "roots(uint256)", "why": "public PoolVault root buffer slot at currentRootIndex()" },
+    { "selector": "0xf11b8188", "signature": "assets(address)", "why": "pool asset config, address is a public asset" },
+    { "selector": "0xf0986c90", "signature": "approvedZaps(address)", "why": "public allow list" },
+    { "selector": "0x445b1e4b", "signature": "approvedRouters(address)", "why": "public allow list" }
+  ],
+  "denyCalls": [
+    { "selector": "0x49ce8997", "signature": "PoolVault.commitments(uint256)" },
+    { "selector": "0x811608fd", "signature": "PoolVault.spentNullifiers(uint256)" },
+    { "selector": "0x696f0061", "signature": "Keystore.nullifyingKeys(address)" },
+    { "selector": "0x03bb850a", "signature": "Keystore.viewingKeys(address)" }
+  ]
+}

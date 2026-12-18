@@ -1,0 +1,30 @@
+{
+    "chains": {
+        "evm": [
+            {
+                "id": "${CHAIN_ID}",
+                "name": "${CHAIN_NAME}",
+                "rpc_url": "${RPC_URL}",
+                "entrypoint_contract": "${ENTRYPOINT}",
+                "relay_contract": "${PRIVACY_POOL_RELAY}",
+                "pool_vault_contract": "${POOL_VAULT}",
+                "allowed_processors": [],
+                "destination_calls_supported": false,
+                "fee_receiver_address": "${FEE_RECEIVER}",
+                "signer_private_key": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                "flat_fee_amount": "${FLAT_FEE_WEI}",
+                "quote_expiration_ms": 120000,
+                "native_currency": { "name": "BNB", "symbol": "BNB", "decimals": 18 },
+                "supported_assets": [
+                    {
+                        "address": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                        "ticker": "BNB",
+                        "quoter": "Native",
+                        "fee_bps": "${FEE_BPS}",
+                        "decimals": 18
+                    }
+                ]
+            }
+        ]
+    }
+}

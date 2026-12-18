@@ -1,0 +1,39 @@
+{
+  "name": "@twofold/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Twofold static web wallet and Nym routing report console (Cloudflare Pages ready, zero external CDN/font requests).",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "1.1.0",
+    "@nymproject/mix-fetch": "3.1.2",
+    "@nymproject/mix-tunnel": "0.3.7",
+    "@nymproject/mix-websocket": "0.3.7",
+    "@zk-kit/lean-imt": "2.2.4",
+    "buffer": "^6.0.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "viem": "2.45.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^26.0.0",
+    "typescript": "5.9.3",
+    "vite": "^6.2.0",
+    "vitest": "3.2.4"
+  }
+}

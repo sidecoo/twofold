@@ -1,0 +1,617 @@
+{
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "deploymentBlock": 149224487,
+  "lastDeployBlock": 149224783,
+  "deployedAt": "2026-12-18T16:22:59.279Z",
+  "deploySeconds": 186,
+  "deployer": "0x3e8230F377b7216c2561f8727Bcd20489683fFF7",
+  "postman": "0x3e8230F377b7216c2561f8727Bcd20489683fFF7",
+  "contracts": {
+    "accessRouter": "0x0A19D95C3965C04d426Bdd9A15E928217f2AcEA1",
+    "keystore": "0x7E803910E04fAa4241061237f7cc742774da7284",
+    "aspRegistry": "0xDa04E01cAD346Fd3F2E2d27F1F9EB4b1287F7B4E",
+    "poolVault": "0x30fe0EfCE7931Fb3725F136F280a9833aB880661",
+    "entrypoint": "0xc44552568173265c7c85c7DFD92a6128885CFBB0",
+    "privacyPoolRelay": "0xAd81D0fcaBAA5925cf48Ac17dDb450f73A264f9e",
+    "erc5564Announcer": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+    "poseidonT3": "0x3333333C0A88F9BE4fd23ed0536F9B6c427e3B93",
+    "poseidonT4": "0x4443338EF595F44e0121df4C21102677B142ECF0"
+  },
+  "source": {
+    "repo": "0xbow-io/privacy-pools-v2-monorepo",
+    "script": "packages/contracts/script/DeployE2ELocal.s.sol:runLocal()"
+  },
+  "totalGasUsed": 32195159,
+  "transactions": [
+    {
+      "hash": "0x21715120abeb7945d041dae5298df7523acadeb1631a095fe441415319d15e43",
+      "what": "CREATE2 LeanIMT",
+      "to": "0x5e41591fa585570de027d77c07fe36a68e6aaa64",
+      "block": 149224487,
+      "gasUsed": 1184590,
+      "status": "success"
+    },
+    {
+      "hash": "0x2822e36f329663ac535492e219bb9b80ab84ce9fc4c6333774e03b7cbfadfeca",
+      "what": "CREATE AccessRouter",
+      "to": "0x0a19d95c3965c04d426bdd9a15e928217f2acea1",
+      "block": 149224493,
+      "gasUsed": 627758,
+      "status": "success"
+    },
+    {
+      "hash": "0x350dd7ddb27676a361be8ec8df74ee373cf62b7a83b87075b268b7ac8be7e47b",
+      "what": "CREATE Keystore",
+      "to": "0x895d80a683ae066b03d0a7294f3077173d0655a4",
+      "block": 149224501,
+      "gasUsed": 2538569,
+      "status": "success"
+    },
+    {
+      "hash": "0x0c79e47aac77b6daf7ac2192c13559201f7b832a7ac6859d312037fb881949c4",
+      "what": "CREATE ERC1967Proxy",
+      "to": "0x7e803910e04faa4241061237f7cc742774da7284",
+      "block": 149224507,
+      "gasUsed": 238796,
+      "status": "success"
+    },
+    {
+      "hash": "0x6f856141d368ffa044a588b48863f14a9f1110268efbc33fbeef10868653b6ce",
+      "what": "CREATE ASPRegistry",
+      "to": "0x61dc8e68cd871bdb0d6c93208389c4c5fcc5b404",
+      "block": 149224514,
+      "gasUsed": 1090761,
+      "status": "success"
+    },
+    {
+      "hash": "0x8f38bac9324e506dda280115524ce4cc1ff042a8b9db7b09c78f81c28591e5bb",
+      "what": "CREATE ERC1967Proxy",
+      "to": "0xda04e01cad346fd3f2e2d27f1f9eb4b1287f7b4e",
+      "block": 149224522,
+      "gasUsed": 143844,
+      "status": "success"
+    },
+    {
+      "hash": "0x2ea12bc2c14c8b1a07e103fdd494c934c08cad1520845d9991e3c6df55853a7f",
+      "what": "CREATE RagequitVerifier",
+      "to": "0x2b6578dee30284e7c442b0b49469b4dc234b45b2",
+      "block": 149224529,
+      "gasUsed": 507516,
+      "status": "success"
+    },
+    {
+      "hash": "0xe49e3908eaefcf2de7618644bf21263e51d3e4bdb6a6fe8e9ff85edf79591440",
+      "what": "CREATE DepositVerifier",
+      "to": "0x448b067c39c7dfcc9470d477854146b569ae2973",
+      "block": 149224536,
+      "gasUsed": 410813,
+      "status": "success"
+    },
+    {
+      "hash": "0x223f2236abc2b4e53aa1e2796434fe3caeb0750f629fc44cd0998e906f71b764",
+      "what": "CREATE PoolVault",
+      "to": "0x856affe019814bf37077121423b30482ca1adc9a",
+      "block": 149224544,
+      "gasUsed": 3678291,
+      "status": "success"
+    },
+    {
+      "hash": "0x9e81e239b75974f2f76f49c051bed0df7ad1c89b6d1ee00767f98b04f902cf07",
+      "what": "CREATE Transact1x1Verifier",
+      "to": "0xdd8a7b5b5a15a0792f71ca5361466d04937146f7",
+      "block": 149224549,
+      "gasUsed": 542057,
+      "status": "success"
+    },
+    {
+      "hash": "0xaa9b3645202930c8675b98ac2a1a3e09dacf34129741b57e72476f47a13d1461",
+      "what": "CREATE Transact1x2Verifier",
+      "to": "0x681dce3b90c2ce36ae31f6c229775fe460ca4c6d",
+      "block": 149224557,
+      "gasUsed": 585775,
+      "status": "success"
+    },
+    {
+      "hash": "0x0630f29c191866a0ffb4171335b05336811d2ac08e81f9ef48dbcb4f05163bdd",
+      "what": "CREATE Transact1x3Verifier",
+      "to": "0x57df0b449886191b850db591129b80f00dda2e7f",
+      "block": 149224563,
+      "gasUsed": 620533,
+      "status": "success"
+    },
+    {
+      "hash": "0x12f8c5ecbbcfb94749e9513064838fff0c5d262451f22ff34fde4382e29d14aa",
+      "what": "CREATE Transact1x4Verifier",
+      "to": "0xad8b071baffed6d29b135bb68a7c5b70b8cca8a4",
+      "block": 149224570,
+      "gasUsed": 663791,
+      "status": "success"
+    },
+    {
+      "hash": "0xaa053492bcecce0ae5a99d4e78fea903a777f825c1e41174a97ea04d3725ed31",
+      "what": "CREATE Transact1x5Verifier",
+      "to": "0x88b0ad3d5fcc16d92bd8a8b2434b5507293c6723",
+      "block": 149224578,
+      "gasUsed": 699701,
+      "status": "success"
+    },
+    {
+      "hash": "0x7e7983820858bdb075959078d73b29a399250d61e25e5f747eb95f011930050d",
+      "what": "CREATE Transact2x1Verifier",
+      "to": "0x2633d8479fbc4c0774b879b4a991529781110c73",
+      "block": 149224586,
+      "gasUsed": 585751,
+      "status": "success"
+    },
+    {
+      "hash": "0xfbee1e1f7f6606ba7f373a2dd0d6be3075e47ff47dc04da1ca7131a99d3c72d9",
+      "what": "CREATE Transact2x2Verifier",
+      "to": "0xe1605da80e2dfb2cdfd781a2883ebddae9c12aec",
+      "block": 149224594,
+      "gasUsed": 620803,
+      "status": "success"
+    },
+    {
+      "hash": "0xb3cac8eb943bf36708518c98f278d33c76e19d45ab569495d54df8f459314dd7",
+      "what": "CREATE Transact2x3Verifier",
+      "to": "0x7537c9de90c73074d9c6ce0024d7c2f7da05ad28",
+      "block": 149224603,
+      "gasUsed": 663587,
+      "status": "success"
+    },
+    {
+      "hash": "0x919a7645be4f7352ad90ba6317dd1d1438ec4da0c5e92323864fe694bee29e6b",
+      "what": "CREATE Transact2x4Verifier",
+      "to": "0xb71c4c4559fe857e28600a0d1bb02793a334ef73",
+      "block": 149224611,
+      "gasUsed": 699713,
+      "status": "success"
+    },
+    {
+      "hash": "0xe208cb7ea0b18b96a388ed2a839721317ea8c7d0d8b45fc2c22ffcc3b325d51d",
+      "what": "CREATE Transact2x5Verifier",
+      "to": "0xd9c0451d850a7a7ab489b15bb467228464f39acf",
+      "block": 149224619,
+      "gasUsed": 735611,
+      "status": "success"
+    },
+    {
+      "hash": "0x8228033cb74b476906d11e5a3803346d7d1eb7c91043224767749bdded341a4d",
+      "what": "CREATE Transact3x1Verifier",
+      "to": "0x47834b5438d53b1027563cdcc9c90f49ee648be1",
+      "block": 149224628,
+      "gasUsed": 620779,
+      "status": "success"
+    },
+    {
+      "hash": "0x96255f45faab1f8ad9594c38a25d596e72a1782ff841ffa844b3c8616262068e",
+      "what": "CREATE Transact3x2Verifier",
+      "to": "0x829168694f0b0d2582d747d900f1f512c8ce5a50",
+      "block": 149224635,
+      "gasUsed": 663683,
+      "status": "success"
+    },
+    {
+      "hash": "0xb569168ce3ee2c61340a4760dfe73a8a7a8b9addce9a805e687c7936e7c3a635",
+      "what": "CREATE Transact3x3Verifier",
+      "to": "0xafa7c4b7d8db4684c1d521c0534d52304f509ea2",
+      "block": 149224643,
+      "gasUsed": 699701,
+      "status": "success"
+    },
+    {
+      "hash": "0x5cce2753a118ed04ef263183cb4a1506ad6705f0eb5308c1bec397e3f1c910d6",
+      "what": "CREATE Transact3x4Verifier",
+      "to": "0x4e8567d13a6079fa4c850f224599403c622a7f51",
+      "block": 149224651,
+      "gasUsed": 735143,
+      "status": "success"
+    },
+    {
+      "hash": "0x1be26d5d9f8f2c2f3fdde0f547697f01b0c4efd4cd25e64898f0a4ff87fcff3b",
+      "what": "CREATE Transact3x5Verifier",
+      "to": "0x70727848ba7dcb204b031f028bbdcb6830f62cc3",
+      "block": 149224658,
+      "gasUsed": 771437,
+      "status": "success"
+    },
+    {
+      "hash": "0x0391539ab749f7af38c68f8f7e388aa690ae49d810b621aab876e363da5cf7cb",
+      "what": "CREATE Transact4x1Verifier",
+      "to": "0x1bedf5bb05a29d88a1dac5f769ddedf733653de1",
+      "block": 149224664,
+      "gasUsed": 663599,
+      "status": "success"
+    },
+    {
+      "hash": "0x60527b4ff88977cce95e2ea322f1c28e37bc03f0028847e2edd7d34bd4149851",
+      "what": "CREATE Transact4x2Verifier",
+      "to": "0xa342a0de83ad815a47773110dc5e239c98983368",
+      "block": 149224673,
+      "gasUsed": 699449,
+      "status": "success"
+    },
+    {
+      "hash": "0x9466063e8d28dce9e8abe8f85cc38117ba1f66be3ee0f058c130d99ed03ca573",
+      "what": "CREATE Transact4x3Verifier",
+      "to": "0x4334e2f5fc36e03a7bcb4ed8694a685d71715b02",
+      "block": 149224681,
+      "gasUsed": 735371,
+      "status": "success"
+    },
+    {
+      "hash": "0x8f3f51ec5436af7df469350c0f76f3957d63a4ebe2b6ff6571e9e79ce3a6d466",
+      "what": "CREATE Transact4x4Verifier",
+      "to": "0x76a8d89581baed7d176ae4e73b3838d05c46a300",
+      "block": 149224689,
+      "gasUsed": 771257,
+      "status": "success"
+    },
+    {
+      "hash": "0x6e068c32abee02d39b90e7e0da51becd8939174477cd6828a9a743479aa33057",
+      "what": "CREATE Transact4x5Verifier",
+      "to": "0x32584e4987cbcd756c66d38f02b8bdfb8ac50f7c",
+      "block": 149224698,
+      "gasUsed": 807395,
+      "status": "success"
+    },
+    {
+      "hash": "0x4911690bfaadac3d9b6410cb4eb64078bec5482d2f2e5c2acb43762034eca422",
+      "what": "CREATE Transact5x1Verifier",
+      "to": "0xeb7b1d06bb46d7ec65282a1bd073fad872a00854",
+      "block": 149224705,
+      "gasUsed": 699485,
+      "status": "success"
+    },
+    {
+      "hash": "0x39aa1cb065efbfce0e046ae91078c26e90ab9633927af10bd7b4558dd9cd9330",
+      "what": "CREATE Transact5x2Verifier",
+      "to": "0x898e30de4cce42b95fb637d85a67a9467301752d",
+      "block": 149224714,
+      "gasUsed": 735575,
+      "status": "success"
+    },
+    {
+      "hash": "0xddc1747246b5212552d6754875cf4373e46b793c44a2160d1011d901c1dd4fb1",
+      "what": "CREATE Transact5x3Verifier",
+      "to": "0x9942f02db1408be76cf832cbf0d948e79d1fc74b",
+      "block": 149224722,
+      "gasUsed": 771245,
+      "status": "success"
+    },
+    {
+      "hash": "0xe979d4518f8649888716ec5ce62bbf68b1c052b2cc2797416f324cecdf7e0751",
+      "what": "CREATE Transact5x4Verifier",
+      "to": "0x2d87e63e271264d8c9ca57c1e34e61220699991e",
+      "block": 149224730,
+      "gasUsed": 806915,
+      "status": "success"
+    },
+    {
+      "hash": "0x013a940fa16f21cfbd38552ee25f7f13993b6a55ebd871e6effafc4ced84aff2",
+      "what": "CREATE Transact5x5Verifier",
+      "to": "0xe7d749f9d3c3ddd3b485d0fbec843998a13347df",
+      "block": 149224738,
+      "gasUsed": 843072,
+      "status": "success"
+    },
+    {
+      "hash": "0x07c36132b45531d908e78c6ac5e0d3138279b1869830c3e5c955e7e6809e896b",
+      "what": "CREATE ERC1967Proxy",
+      "to": "0x30fe0efce7931fb3725f136f280a9833ab880661",
+      "block": 149224748,
+      "gasUsed": 934789,
+      "status": "success"
+    },
+    {
+      "hash": "0x6313940cf2546080ec10865d8f37862b525011d0e45545723677dca430405fb7",
+      "what": "CREATE Entrypoint",
+      "to": "0xa227b3eb83f0547daec2e1876e0cafb5919b1f8c",
+      "block": 149224754,
+      "gasUsed": 1570091,
+      "status": "success"
+    },
+    {
+      "hash": "0x54c20b808dbbccb2aaeaa2301e42fa523bcd6e8ec830c27b34715d8d6da3307a",
+      "what": "CREATE ERC1967Proxy",
+      "to": "0xc44552568173265c7c85c7dfd92a6128885cfbb0",
+      "block": 149224760,
+      "gasUsed": 166418,
+      "status": "success"
+    },
+    {
+      "hash": "0xcc9a58e1fae7837d76d8c32c3f0cfb4cefe43aa21dc0c93009f4f9260307e31d",
+      "what": "CREATE PrivacyPoolRelay",
+      "to": "0xad81d0fcabaa5925cf48ac17ddb450f73a264f9e",
+      "block": 149224768,
+      "gasUsed": 1506131,
+      "status": "success"
+    },
+    {
+      "hash": "0x51708054e9cc6bd15792d78663675143dc4577f562019dab38140cf5fce0204d",
+      "what": "CALL AccessRouter",
+      "to": "0x0a19d95c3965c04d426bdd9a15e928217f2acea1",
+      "block": 149224776,
+      "gasUsed": 51084,
+      "status": "success"
+    },
+    {
+      "hash": "0xcc96dea7d590806d8747cbe224b2c30a6b80259bbd5018f78312f892fa2e4ee4",
+      "what": "CALL ERC1967Proxy",
+      "to": "0xc44552568173265c7c85c7dfd92a6128885cfbb0",
+      "block": 149224783,
+      "gasUsed": 104280,
+      "status": "success"
+    }
+  ],
+  "swaps": {
+    "relaySwaps": "0xaD0DF1a21E102B40FAeE16ef49B5797cb814DEce",
+    "mockRouter": "0xB9a446881fcdcEe02ac9d39FC329711d88b03D21",
+    "mockErc20": "0x6cA31Eaa68aEf09994a9Ae35d23cF02e70290c76",
+    "mockExecutor": "0x9fc1B74483c1AD15BABcAB039bB6B35e4EbC5E15",
+    "mockErc20Proxy": "0xF9AebEBCe9827b1EA1cAf88F3AcE95A359522976",
+    "script": "packages/swaps/contracts/script/DeployE2ELocalSwaps.s.sol:runLocal()",
+    "totalGasUsed": 7129592,
+    "transactions": [
+      {
+        "hash": "0x904d4ebae32694cd1790972c1daf058f2b66fc9889043ca7c6e6a3aed7f5270c",
+        "what": "CREATE MockERC20",
+        "to": "0x6ca31eaa68aef09994a9ae35d23cf02e70290c76",
+        "block": 149224901,
+        "gasUsed": 695580,
+        "status": "success"
+      },
+      {
+        "hash": "0x3fab827055fffb577307207282b609012e61a7f33a055d40a5970c73dbf56d34",
+        "what": "CREATE MockRouter",
+        "to": "0xb9a446881fcdcee02ac9d39fc329711d88b03d21",
+        "block": 149224909,
+        "gasUsed": 1263595,
+        "status": "success"
+      },
+      {
+        "hash": "0x53b42d4c562116b9f34fb81f984735edcca57b6ec06146201f53e741405a8478",
+        "what": "CREATE RelaySwaps",
+        "to": "0xad0df1a21e102b40faee16ef49b5797cb814dece",
+        "block": 149224916,
+        "gasUsed": 3813893,
+        "status": "success"
+      },
+      {
+        "hash": "0x1f386c22287d086173932f374fba81109847c768204ca2678abbed94258b30b9",
+        "what": "CALL setAssetConfiguration(address,(bool,uint256,uint256,uint256))",
+        "to": "0xc44552568173265c7c85c7dfd92a6128885cfbb0",
+        "block": 149224923,
+        "gasUsed": 132302,
+        "status": "success"
+      },
+      {
+        "hash": "0x2280d6f60477cddcf2a275408f330fb2d252cf19ae9625bba482f2639dc000cc",
+        "what": "CREATE MockERC20Proxy",
+        "to": "0xf9aebebce9827b1ea1caf88f3ace95a359522976",
+        "block": 149224930,
+        "gasUsed": 416278,
+        "status": "success"
+      },
+      {
+        "hash": "0x27be2fbe25e4afa314be074ef1b3daa76ede55d5a79beaccee474a8f5d6483e6",
+        "what": "CREATE MockLiFiExecutor",
+        "to": "0x9fc1b74483c1ad15babcab039bb6b35e4ebc5e15",
+        "block": 149224937,
+        "gasUsed": 668172,
+        "status": "success"
+      },
+      {
+        "hash": "0x1044823798c85a6e294f84e7e89810a2c8da98f097ec318ab946e2a1afec58db",
+        "what": "CALL MockERC20Proxy",
+        "to": "0xf9aebebce9827b1ea1caf88f3ace95a359522976",
+        "block": 149224944,
+        "gasUsed": 44484,
+        "status": "success"
+      },
+      {
+        "hash": "0xc7ff1216d2ebc5dbc8067323037f561bf69816412018a021c28bf2fd90f8e119",
+        "what": "CALL RelaySwaps",
+        "to": "0xad0df1a21e102b40faee16ef49b5797cb814dece",
+        "block": 149224950,
+        "gasUsed": 47644,
+        "status": "success"
+      },
+      {
+        "hash": "0xd55bb321275dcd7e4f56d62097106b31c52b8c7684445dafeefa5f5c8ccddfd3",
+        "what": "CALL RelaySwaps",
+        "to": "0xad0df1a21e102b40faee16ef49b5797cb814dece",
+        "block": 149224957,
+        "gasUsed": 47644,
+        "status": "success"
+      }
+    ]
+  },
+  "yield": {
+    "native": {
+      "share": "0xAc7B0851723DdFbb34cfD8D81fb7cD250899c52D",
+      "zap": "0x5edF87C7189dd93dE02b36eD8F5263Fab4DF13F8",
+      "router": "0x8A6CeDde39810d3F278fB96566fB25d589F93e34",
+      "underlying": "0x183406eDf08C98A672E7E35428dbEA411F3313c7",
+      "shareDecimals": 18,
+      "underlyingDecimals": 18,
+      "underlyingSymbol": "WBNB (MockWETH9)"
+    },
+    "token": {
+      "share": "0xb0a505AA012e956421eF107C07fE229fe18D8495",
+      "zap": "0x775f60DEd07228dF79e5905E4e7dC11c64C34846",
+      "router": "0x548CC62e18FCEffb6d718B24F189150B6DFFEF87",
+      "underlying": "0xBEb7Cf86d60e663579B7B78844BCAfea1744BDee",
+      "shareDecimals": 18,
+      "underlyingDecimals": 6,
+      "underlyingSymbol": "yUSDC"
+    },
+    "simulated": "MockAavePool: no market yield; share rate moves only by donation",
+    "script": "packages/contracts/script/DeployE2ELocalYield.s.sol:run()",
+    "deploySeconds": 145,
+    "totalGasUsed": 23376440,
+    "transactions": [
+      {
+        "hash": "0x308c7555b7d65ff763631c38df43aa371c33ab6f87870c31d42dd1fba7bef4ac",
+        "what": "CREATE MockERC20",
+        "to": "0xbeb7cf86d60e663579b7b78844bcafea1744bdee",
+        "block": 149225045,
+        "gasUsed": 588893,
+        "status": "success"
+      },
+      {
+        "hash": "0x24f3d15281d09cbeaec67baca2b65e706b933034b6afbb4ead437797bc41dd19",
+        "what": "CALL MockERC20",
+        "to": "0xbeb7cf86d60e663579b7b78844bcafea1744bdee",
+        "block": 149225052,
+        "gasUsed": 68037,
+        "status": "success"
+      },
+      {
+        "hash": "0x71bf90bcc069bd03095e46032c0e21e21cb6ac2809e96d373ba655c691204a0f",
+        "what": "CREATE MockAavePool",
+        "to": "0x303a989989fcefcc01bc6f9c57820b3c4cf932c0",
+        "block": 149225059,
+        "gasUsed": 1801507,
+        "status": "success"
+      },
+      {
+        "hash": "0x2de93788cc464bb255288c8acc3cd04b27bccdb464edbcfe3acf51d8bf40c863",
+        "what": "CREATE PPYieldTokenFactory",
+        "to": "0x01710c94349bd25724cd87147de4f1333a037a95",
+        "block": 149225066,
+        "gasUsed": 3219391,
+        "status": "success"
+      },
+      {
+        "hash": "0xe9d1db863436628e73556d2c78f2a617743bec124f01975f6e97054a3e6c34d6",
+        "what": "CALL MockERC20",
+        "to": "0xbeb7cf86d60e663579b7b78844bcafea1744bdee",
+        "block": 149225072,
+        "gasUsed": 45897,
+        "status": "success"
+      },
+      {
+        "hash": "0x208b6eebdb63a4ea3fbc7db7cf87bf3c02b32b762f7b3105d7e7ea5ebdb365f8",
+        "what": "CALL PPYieldTokenFactory",
+        "to": "0x01710c94349bd25724cd87147de4f1333a037a95",
+        "block": 149225080,
+        "gasUsed": 2431075,
+        "status": "success"
+      },
+      {
+        "hash": "0x9bf53652a4fa024e512d207a2b4d0a5c72029c98211ea5e7d131bd7e165a7a9e",
+        "what": "CREATE PPYieldTokenZap",
+        "to": "0x775f60ded07228df79e5905e4e7dc11c64c34846",
+        "block": 149225088,
+        "gasUsed": 1103407,
+        "status": "success"
+      },
+      {
+        "hash": "0x35178e078e15b9a81e4316a8f3be62dd104704aa4932ef2c260c95aace7ac63b",
+        "what": "CREATE PPRouter",
+        "to": "0x548cc62e18fceffb6d718b24f189150b6dffef87",
+        "block": 149225095,
+        "gasUsed": 2177962,
+        "status": "success"
+      },
+      {
+        "hash": "0x7eeb33d55be17d7507b69344f80343498781646cdc527baa7cbf6aa7deb2895a",
+        "what": "CALL setAssetConfiguration(address,(bool,uint256,uint256,uint256))",
+        "to": "0xc44552568173265c7c85c7dfd92a6128885cfbb0",
+        "block": 149225102,
+        "gasUsed": 133534,
+        "status": "success"
+      },
+      {
+        "hash": "0xca296f4836d66059496b7e4ca3f5d9b3d5b484ccd60136bf658938d6d0ddb99d",
+        "what": "CREATE MockWETH9",
+        "to": "0x183406edf08c98a672e7e35428dbea411f3313c7",
+        "block": 149225112,
+        "gasUsed": 645456,
+        "status": "success"
+      },
+      {
+        "hash": "0x1e68cb0a87c2092f793c81c642c0c589e9bcfcfd4a9932a630b0f3dd37235ab9",
+        "what": "CALL MockWETH9",
+        "to": "0x183406edf08c98a672e7e35428dbea411f3313c7",
+        "block": 149225118,
+        "gasUsed": 67563,
+        "status": "success"
+      },
+      {
+        "hash": "0xbd6228fb9c41e920b0ba45b076fddbdf2fa3488c793047d67dd5cee49feac236",
+        "what": "CREATE MockAavePool",
+        "to": "0x4419d6c027d68a64cfab18ac18fa8ddd94f65e06",
+        "block": 149225125,
+        "gasUsed": 1801483,
+        "status": "success"
+      },
+      {
+        "hash": "0xf6dc4880817c6747edce1d2b8976cf3bdf873eee86f46b35bd51e7e0caaee197",
+        "what": "CREATE PPYieldTokenFactory",
+        "to": "0x2915b6e1f1fcfd6ff8f00eee3445ee09981b2c2e",
+        "block": 149225133,
+        "gasUsed": 3219391,
+        "status": "success"
+      },
+      {
+        "hash": "0xafd5f801611d315a3e848a7c586889527e741501d3be2c0460f4b365d1eaf52b",
+        "what": "CALL MockWETH9",
+        "to": "0x183406edf08c98a672e7e35428dbea411f3313c7",
+        "block": 149225140,
+        "gasUsed": 45897,
+        "status": "success"
+      },
+      {
+        "hash": "0x68f9e16583230dd30dad857b5bb6627aeb6a900b2825090240897416d58692c4",
+        "what": "CALL PPYieldTokenFactory",
+        "to": "0x2915b6e1f1fcfd6ff8f00eee3445ee09981b2c2e",
+        "block": 149225146,
+        "gasUsed": 2431001,
+        "status": "success"
+      },
+      {
+        "hash": "0x65e28c22bf93f890642f89c12cb79ae029aaeb0b7a2ad301ecb79da8369b9909",
+        "what": "CREATE PPYieldTokenZap",
+        "to": "0x5edf87c7189dd93de02b36ed8f5263fab4df13f8",
+        "block": 149225155,
+        "gasUsed": 1103407,
+        "status": "success"
+      },
+      {
+        "hash": "0xf43a9ff22984d22af2cd8a56592295420bbefd5560c9a653e3c77cf2603c04c4",
+        "what": "CREATE PPRouter",
+        "to": "0x8a6cedde39810d3f278fb96566fb25d589f93e34",
+        "block": 149225162,
+        "gasUsed": 2187616,
+        "status": "success"
+      },
+      {
+        "hash": "0x99be2dde7d20062bb6212097229f562bded3429e9ae54ea290b6666298644fe2",
+        "what": "CALL setAssetConfiguration(address,(bool,uint256,uint256,uint256))",
+        "to": "0xc44552568173265c7c85c7dfd92a6128885cfbb0",
+        "block": 149225168,
+        "gasUsed": 133534,
+        "status": "success"
+      },
+      {
+        "hash": "0xd73a4366f511ed09a436c8cff5435b94c89f09415081efd050ba83728db6de75",
+        "what": "CALL RelaySwaps.approveZap(PPYIELDZAP 0x775f60DEd07228dF79e5905E4e7dC11c64C34846)",
+        "to": "0xad0df1a21e102b40faee16ef49b5797cb814dece",
+        "block": 149225204,
+        "gasUsed": 84613,
+        "status": "success"
+      },
+      {
+        "hash": "0x11b062d7d1521b41d18405d32e37619e50afdc7811fc2102cb781ff72dc0169c",
+        "what": "CALL RelaySwaps.approveZap(NATIVEYIELDZAP 0x5edF87C7189dd93dE02b36eD8F5263Fab4DF13F8)",
+        "to": "0xad0df1a21e102b40faee16ef49b5797cb814dece",
+        "block": 149225256,
+        "gasUsed": 86776,
+        "status": "success"
+      }
+    ]
+  }
+}

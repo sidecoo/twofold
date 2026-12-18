@@ -1,0 +1,75 @@
+# Twofold services on the Oracle host. Not deployed from here.
+# Both bind to loopback only; the public hostnames (twofold-asp.sidecoo.com, twofold-relay.sidecoo.com)
+# are fronted later by the controller's tunnel, which is the single proxy hop the services trust.
+#
+# Needed next to this file before `docker compose up`:
+#   secrets/asp.key       ASP x25519 private key (ASP_PRIVATE_KEY=0x...), mode 600
+#   secrets/postman.key   postman EVM private key (POSTMAN_PRIVATE_KEY=0x...), mode 600
+#   secrets/relayer.key   relayer signer key (SIGNER_PRIVATE_KEY_EVM_97=0x...), mode 600
+#   config/deployment.json         public deployment record (infra/chain97/deployments/<network>.json)
+#   config/relayer.config.json     rendered with infra/chain97/gen-relayer-config.mjs
+#   config/denylist.json           optional JSON array of denied depositor addresses
+services:
+  asp:
+    build:
+      context: ../..
+      dockerfile: services/asp/Dockerfile
+    image: twofold-asp:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8702:8702"
+    environment:
+      NETWORK: bsc-testnet
+      RPC_URL: ${RPC_URL:-https://bsc-testnet-rpc.publicnode.com}
+      DEPLOYMENT_FILE: /config/deployment.json
+      ASP_KEY_FILE: /run/secrets/asp_key
+      POSTMAN_KEY_FILE: /run/secrets/postman_key
+      DENYLIST_FILE: /config/denylist.json
+      BATCH_MODE: ${BATCH_MODE:-scheduled}
+      EPOCH_BLOCKS: ${EPOCH_BLOCKS:-10000}
+      INDEX_CONFIRMATIONS: ${INDEX_CONFIRMATIONS:-15}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    volumes:
+      - asp-data:/data
+      - ./config:/config:ro
+    secrets:
+      - asp_key
+      - postman_key
+    mem_limit: 200m
+    memswap_limit: 200m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8702/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  relayer:
+    # Upstream relayer image built from the privacy-pools-v2 monorepo (packages/relayer/relayer).
+    image: twofold-relayer:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8701:8701"
+    environment:
+      PORT: "8701"
+      CONFIG_PATH: /config/relayer.config.json
+      RELAYER_ALERTS_DISABLED: "true"
+      NODE_OPTIONS: --max-old-space-size=320
+    # The upstream relayer reads its signer only from SIGNER_PRIVATE_KEY_EVM_97; export it from the secret file.
+    entrypoint: ["sh", "-c", "SIGNER_PRIVATE_KEY_EVM_97=$(cat /run/secrets/relayer_key) exec node dist/main.js"]
+    volumes:
+      - ./config:/config:ro
+    secrets:
+      - relayer_key
+    mem_limit: 400m
+    memswap_limit: 400m
+
+volumes:
+  asp-data:
+
+secrets:
+  asp_key:
+    file: ./secrets/asp.key
+  postman_key:
+    file: ./secrets/postman.key
+  relayer_key:
+    file: ./secrets/relayer.key

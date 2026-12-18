@@ -1,0 +1,112 @@
+{
+  "startedAt": "2026-12-18T07:31:24.798Z",
+  "sdk": "@0xbow/privacy-pools-v2-sdk@1.1.0",
+  "steps": [
+    {
+      "name": "setupMixTunnel",
+      "ok": true,
+      "ms": 13226,
+      "value": "ready"
+    },
+    {
+      "name": "exit IP (ipify via mixnet)",
+      "ok": true,
+      "ms": 11294,
+      "value": "145.223.69.243"
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getRoot (0xbow ASP, chain 56)",
+      "ok": true,
+      "ms": 13641,
+      "value": "0x24759cb672502e296703bb296a90a2440864c6d02a80de48379ff7cebc7739c1"
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getLeaves",
+      "ok": true,
+      "ms": 6875,
+      "value": {
+        "leaves": 1550
+      }
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getASPPublicKey",
+      "ok": true,
+      "ms": 868,
+      "value": "0x3f651e2321b9b78c3690064b025b610942cbf755e28d44726378cf853cfd8f34"
+    },
+    {
+      "name": "SDK HttpASPDataProvider.getEventSnapshot (whole pool, same for every client)",
+      "ok": true,
+      "ms": 44354,
+      "value": {
+        "chainId": "0x0000000000000000000000000000000000000000000000000000000000000038",
+        "snapshotBlockNumber": "0x0000000000000000000000000000000000000000000000000000000008589f52",
+        "generatedAt": "2026-12-18T07:32:11.110Z",
+        "deposits": 219,
+        "transacts": 291,
+        "ragequits": 54,
+        "leaves": 1023,
+        "keystoreLeaves": 152
+      }
+    },
+    {
+      "name": "relayer GET /v1/details/evm/56 via mixnet: https://v2.fastrelay.xyz",
+      "ok": true,
+      "ms": 11885,
+      "value": {
+        "relayerAddress": "0x9e2f1B234953F46c6091636290E9035618EA3C07",
+        "relay": "0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461",
+        "keys": [
+          "id",
+          "name",
+          "type",
+          "contracts",
+          "swapsSupported",
+          "destinationCallsSupported",
+          "assets",
+          "relayerAddress",
+          "processors",
+          "yield",
+          "maxSwapValueWei"
+        ]
+      }
+    },
+    {
+      "name": "relayer GET /v1/details/evm/56 via mixnet: https://v2-tor.fastrelay.xyz",
+      "ok": true,
+      "ms": 9159,
+      "value": {
+        "relayerAddress": "0x9e2f1B234953F46c6091636290E9035618EA3C07",
+        "relay": "0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461",
+        "keys": [
+          "id",
+          "name",
+          "type",
+          "contracts",
+          "swapsSupported",
+          "destinationCallsSupported",
+          "assets",
+          "relayerAddress",
+          "processors",
+          "yield",
+          "maxSwapValueWei"
+        ]
+      }
+    },
+    {
+      "name": "SDK ViemRPCInteractor.getBlockNumber (BSC 56, publicnode) via mixnet",
+      "ok": true,
+      "ms": 13766,
+      "value": "0x858a010"
+    },
+    {
+      "name": "viem getLogs PoolVault last 2000 blocks via mixnet",
+      "ok": true,
+      "ms": 846,
+      "value": {
+        "logs": 0
+      }
+    }
+  ],
+  "finishedAt": "2026-12-18T07:33:30.729Z"
+}

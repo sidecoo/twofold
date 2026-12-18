@@ -1,0 +1,103 @@
+{
+  "role": "spend",
+  "pid": 212716,
+  "startedAt": "2026-12-18T09:15:38.602Z",
+  "setupMs": 27940,
+  "clientId": "twofold-spend-37f4288356f3a7e17cbbce27",
+  "tunnelId": "t-af22d6585494",
+  "exitIp": "38.45.82.85",
+  "directFetch": "EgressRefused",
+  "plantedLeakRecorded": 1,
+  "provider": {
+    "chainId": 5611,
+    "eth_chainId": "0x15eb",
+    "eth_blockNumber": "0xe036802",
+    "eth_getBalance": "0x1401a61d2e850d2",
+    "ms": 12080
+  },
+  "routeLog": [
+    {
+      "t": "2026-12-18T09:16:06.556Z",
+      "ctx": "spend",
+      "tunnelId": "t-af22d6585494",
+      "kind": "http",
+      "method": "GET",
+      "host": "api.ipify.org",
+      "pathClass": "/",
+      "bytesOut": 0,
+      "status": 200,
+      "bytesIn": 20,
+      "ms": 14357
+    },
+    {
+      "t": "2026-12-18T09:16:20.918Z",
+      "ctx": "spend",
+      "tunnelId": "t-af22d6585494",
+      "kind": "rpc",
+      "method": "POST",
+      "host": "opbnb-testnet-rpc.bnbchain.org",
+      "pathClass": "/",
+      "rpcMethod": "eth_chainId",
+      "bytesOut": 59,
+      "status": 200,
+      "bytesIn": 43,
+      "ms": 9576
+    },
+    {
+      "t": "2026-12-18T09:16:30.497Z",
+      "ctx": "spend",
+      "tunnelId": "t-af22d6585494",
+      "kind": "rpc",
+      "method": "POST",
+      "host": "opbnb-testnet-rpc.bnbchain.org",
+      "pathClass": "/",
+      "rpcMethod": "eth_blockNumber",
+      "bytesOut": 63,
+      "status": 200,
+      "bytesIn": 46,
+      "ms": 1265
+    },
+    {
+      "t": "2026-12-18T09:16:31.762Z",
+      "ctx": "spend",
+      "tunnelId": "t-af22d6585494",
+      "kind": "rpc",
+      "method": "POST",
+      "host": "opbnb-testnet-rpc.bnbchain.org",
+      "pathClass": "/",
+      "rpcMethod": "eth_getBalance",
+      "bytesOut": 115,
+      "status": 200,
+      "bytesIn": 54,
+      "ms": 1233
+    }
+  ],
+  "outerSockets": [
+    {
+      "host": "92.39.63.14",
+      "port": 443
+    },
+    {
+      "host": "185.191.239.7",
+      "port": 9001
+    },
+    {
+      "host": "92.39.63.14",
+      "port": 443
+    },
+    {
+      "host": "92.39.63.14",
+      "port": 443
+    },
+    {
+      "host": "185.191.239.7",
+      "port": 9001
+    },
+    {
+      "host": "92.39.63.14",
+      "port": 443
+    }
+  ],
+  "guardViolations": [],
+  "finishedAt": "2026-12-18T09:16:32.996Z"
+}

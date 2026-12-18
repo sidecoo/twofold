@@ -1,0 +1,230 @@
+{
+  "dohEndpoints": [
+    "https://9.9.9.9/dns-query"
+  ],
+  "runs": [
+    {
+      "n": 1,
+      "startedAt": "2026-12-18T10:11:51.617Z",
+      "wallMs": 68439,
+      "setupMs": 10678,
+      "exitIp": "57.129.141.157",
+      "firstRequestMs": 6030,
+      "rpcMs": [
+        6784,
+        6245,
+        7961,
+        5269,
+        8004,
+        934,
+        5703,
+        5124,
+        944
+      ],
+      "ok": true
+    },
+    {
+      "n": 2,
+      "startedAt": "2026-12-18T10:13:00.057Z",
+      "wallMs": 72115,
+      "setupMs": 12482,
+      "exitIp": "128.127.180.221",
+      "firstRequestMs": 6270,
+      "rpcMs": [
+        6520,
+        8008,
+        6757,
+        5617,
+        7396,
+        1100,
+        6065,
+        6399,
+        912
+      ],
+      "ok": true
+    },
+    {
+      "n": 3,
+      "startedAt": "2026-12-18T10:14:12.172Z",
+      "wallMs": 70652,
+      "setupMs": 12188,
+      "exitIp": "93.127.214.16",
+      "firstRequestMs": 6121,
+      "rpcMs": [
+        6756,
+        7403,
+        6137,
+        5825,
+        8008,
+        903,
+        5823,
+        6541,
+        974
+      ],
+      "ok": true
+    },
+    {
+      "n": 4,
+      "startedAt": "2026-12-18T10:15:22.825Z",
+      "wallMs": 22684,
+      "setupMs": 11366,
+      "firstRequestMs": 4014,
+      "rpcMs": [],
+      "ok": false,
+      "error": "Error: DNS resolver https://9.9.9.9/dns-query returned Query Refused",
+      "failedAt": "first request (exit echo)"
+    },
+    {
+      "n": 5,
+      "startedAt": "2026-12-18T10:15:45.509Z",
+      "wallMs": 72357,
+      "setupMs": 8473,
+      "exitIp": "193.24.209.226",
+      "firstRequestMs": 5048,
+      "rpcMs": [
+        8005,
+        7920,
+        8043,
+        7962,
+        5042,
+        857,
+        8005,
+        6907,
+        822
+      ],
+      "ok": true
+    },
+    {
+      "n": 6,
+      "startedAt": "2026-12-18T10:16:57.867Z",
+      "wallMs": 82536,
+      "setupMs": 12729,
+      "exitIp": "185.100.86.119",
+      "firstRequestMs": 8013,
+      "rpcMs": [
+        8018,
+        8009,
+        9439,
+        7118,
+        6992,
+        1217,
+        8011,
+        8006,
+        1132
+      ],
+      "ok": true
+    },
+    {
+      "n": 7,
+      "startedAt": "2026-12-18T10:18:20.403Z",
+      "wallMs": 38171,
+      "setupMs": 31217,
+      "firstRequestMs": 2539,
+      "rpcMs": [],
+      "ok": false,
+      "error": "Error: DNS resolver https://9.9.9.9/dns-query returned Query Refused",
+      "failedAt": "first request (exit echo)"
+    },
+    {
+      "n": 8,
+      "startedAt": "2026-12-18T10:18:58.574Z",
+      "wallMs": 86834,
+      "setupMs": 10830,
+      "exitIp": "138.226.252.47",
+      "firstRequestMs": 10734,
+      "rpcMs": [
+        8003,
+        8001,
+        9604,
+        8006,
+        8001,
+        1980,
+        8006,
+        8002,
+        1217
+      ],
+      "ok": true
+    },
+    {
+      "n": 9,
+      "startedAt": "2026-12-18T10:20:25.408Z",
+      "wallMs": 77136,
+      "setupMs": 12348,
+      "exitIp": "152.53.80.130",
+      "firstRequestMs": 7960,
+      "rpcMs": [
+        7662,
+        8015,
+        10312,
+        5800,
+        5351,
+        1090,
+        8003,
+        6129,
+        812
+      ],
+      "ok": true
+    },
+    {
+      "n": 10,
+      "startedAt": "2026-12-18T10:21:42.545Z",
+      "wallMs": 82013,
+      "setupMs": 14521,
+      "exitIp": "217.28.130.27",
+      "firstRequestMs": 6913,
+      "rpcMs": [
+        8004,
+        7716,
+        11231,
+        8010,
+        6968,
+        1052,
+        7486,
+        6317,
+        848
+      ],
+      "ok": true
+    },
+    {
+      "n": 11,
+      "startedAt": "2026-12-18T10:23:04.559Z",
+      "wallMs": 20379,
+      "setupMs": 9320,
+      "firstRequestMs": 8006,
+      "rpcMs": [],
+      "ok": false,
+      "error": "Error: operation timed out",
+      "failedAt": "first request (exit echo)"
+    },
+    {
+      "n": 12,
+      "startedAt": "2026-12-18T10:23:24.939Z",
+      "wallMs": 93181,
+      "setupMs": 13499,
+      "exitIp": "172.232.238.161",
+      "firstRequestMs": 12689,
+      "rpcMs": [
+        8007,
+        8005,
+        12608,
+        8002,
+        8010,
+        1239,
+        8002,
+        8006,
+        1776
+      ],
+      "ok": true
+    }
+  ],
+  "summary": {
+    "attempted": 12,
+    "succeeded": 9,
+    "failed": 3,
+    "setupMs": {
+      "min": 8473,
+      "median": 12348,
+      "max": 14521
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-12-18T07:03:47.232Z",
+  "node": "v24.22.1",
+  "setup": {
+    "ok": false,
+    "ms": 119929,
+    "error": "operation timed out",
+    "state": {
+      "state": "connecting"
+    }
+  },
+  "echo": {},
+  "rpc": [],
+  "ws": [],
+  "fatal": "tunnel setup failed: operation timed out"
+}

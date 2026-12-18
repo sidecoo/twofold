@@ -1,0 +1,379 @@
+import visibilityData from '../../../../visibility.json';
+import evidenceData from '../../../../evidence.json';
+import egressManifestData from '../../../../packages/nym-transport/egress-manifest.json';
+import dohQuad9Data from '../../../../packages/nym-transport/results/doh-quad9.json';
+import liveTwoContextsData from '../../../../packages/nym-transport/results/live-two-contexts.json';
+import browserVerifyData from '../../../../packages/nym-transport/results/l1-browser-verify.json';
+import liveChain97Data from '../../../../infra/chain97/deployments/bsc-testnet.json';
+
+export interface VisibilityFact {
+  fact: string;
+  visible_to: string[];
+  granted_to?: string[];
+  how: string;
+}
+
+export interface VisibilityDataset {
+  actors: string[];
+  notes: string;
+  facts: VisibilityFact[];
+}
+
+export interface EvidenceEntry {
+  kind: 'tx' | 'test' | 'audit' | 'benchmark' | 'proof' | 'route';
+  chain?: string;
+  ref: string;
+  what: string;
+  at: string;
+}
+
+export interface DohRun {
+  n: number;
+  startedAt: string;
+  wallMs: number;
+  setupMs: number;
+  exitIp?: string;
+  firstRequestMs: number;
+  rpcMs: number[];
+  ok: boolean;
+  error?: string;
+  failedAt?: string;
+}
+
+export const VISIBILITY: VisibilityDataset = visibilityData as VisibilityDataset;
+export const EVIDENCE: EvidenceEntry[] = evidenceData as EvidenceEntry[];
+export const EGRESS_MANIFEST = egressManifestData;
+export const DOH_QUAD9 = dohQuad9Data as {
+  dohEndpoints: string[];
+  runs: DohRun[];
+  summary: {
+    attempted: number;
+    succeeded: number;
+    failed: number;
+    setupMs: { min: number; median: number; max: number };
+  };
+};
+export const LIVE_TWO_CONTEXTS = liveTwoContextsData;
+export const BROWSER_VERIFY = browserVerifyData;
+
+export interface OutboundFlowRow {
+  flow: string;
+  host: string;
+  purpose: string;
+  route: 'mixnet' | 'clearnet';
+  context: string;
+  visibility: string;
+  clearnetReason: string;
+}
+
+export const OUTBOUND_FLOWS: readonly OutboundFlowRow[] = [
+  {
+    flow: 'F0 Static Bundle Load',
+    host: 'twofold static origin (Cloudflare Pages)',
+    purpose: 'Same-origin HTML/JS/CSS bundle & WASM assets',
+    route: 'clearnet',
+    context: 'load',
+    visibility: 'app_origin sees IP on initial load / browser reload',
+    clearnetReason: 'Static same-origin bootstrap before Nym WASM loads; Service Worker offline cache is a next milestone',
+  },
+  {
+    flow: 'F0b Bootstrap',
+    host: 'validator.nymtech.net (92.39.63.14:443)',
+    purpose: 'Nym topology & IPR directory lookup (nym-api)',
+    route: 'clearnet',
+    context: 'setup',
+    visibility: 'nym_bootstrap sees IP & Nym setup',
+    clearnetReason: 'Required Nym topology discovery; Node guard seals host after ready()',
+  },
+  {
+    flow: 'F0b Tunnel Socket',
+    host: 'wss://<entry-gateway>:9001',
+    purpose: 'Encrypted Sphinx outer tunnel socket into 3-hop mixnet',
+    route: 'clearnet',
+    context: 'setup / active',
+    visibility: 'nym_bootstrap sees gateway connection only',
+    clearnetReason: 'Mandatory outer entry transport into the Nym mixnet',
+  },
+  {
+    flow: 'DNS',
+    host: '9.9.9.9 (Quad9 DoH IP-literal)',
+    purpose: 'Pinned DNS-over-HTTPS resolution inside mixnet',
+    route: 'mixnet',
+    context: 'deposit / spend / readonly',
+    visibility: 'doh_resolver & nym_exit see hostnames from exit IP',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'Exit Check',
+    host: 'api.ipify.org',
+    purpose: 'Verify depositExit !== spendExit before sensitive ops',
+    route: 'mixnet',
+    context: 'deposit / spend / readonly',
+    visibility: 'nym_exit sees SNI only',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'F1 Sync / RPC',
+    host: 'bsc-testnet-rpc.publicnode.com (fb: 97.rpc.thirdweb.com)',
+    purpose: 'Bulk epoch-aligned (10,000 blk) logs & global root getters',
+    route: 'mixnet',
+    context: 'deposit / spend',
+    visibility: 'rpc_provider sees bulk epoch reads + exit IP (0 user reads)',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'F1/F4 ASP',
+    host: 'Twofold ASP (self-operated, chain 97)',
+    purpose: 'Public /association-set/root, /leaves, /snapshot, /rules, /decisions',
+    route: 'mixnet',
+    context: 'deposit / spend',
+    visibility: 'operator sees bulk public fetches from exit IP; /labels/:n/status = 404',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'F2 Live Heads',
+    host: 'wss://bsc-testnet-rpc.publicnode.com',
+    purpose: 'eth_subscribe newHeads over MixWebSocket',
+    route: 'mixnet',
+    context: 'deposit / spend',
+    visibility: 'rpc_provider sees exit IP only',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'F3/F9 Deposit & Ragequit',
+    host: 'bsc-testnet-rpc.publicnode.com',
+    purpose: 'Keystore registration, Entrypoint.deposit, PoolVault.ragequit',
+    route: 'mixnet',
+    context: 'deposit only',
+    visibility: 'public on-chain deposit; 0 relayer calls in deposit context',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'F5–F8/F13 Relayed Spend',
+    host: 'Twofold Relayer (self-operated, chain 97)',
+    purpose: 'Transfer, ERC-5564 stealth, payment request, cold withdraw, yield withdraw',
+    route: 'mixnet',
+    context: 'spend only',
+    visibility: 'operator sees spend exit IP (collision-refused vs deposit exit)',
+    clearnetReason: '—',
+  },
+  {
+    flow: 'F12 Mainnet Read-Only',
+    host: 'bsc-rpc.publicnode.com, api-v2.0xbow.io, v2.fastrelay.xyz',
+    purpose: 'Read-only 0xbow BNB mainnet pool stats, 1,550 ASP leaves, sample quote',
+    route: 'mixnet',
+    context: 'readonly',
+    visibility: 'exit IP only; zero keys or mainnet funds',
+    clearnetReason: '—',
+  },
+];
+
+export const EXIT_ATTRIBUTION = [
+  { run: 'probe-2', ip: '185.254.197.121', nodeId: 3476, host: 'nym-exit.ua11.bhsysmx.st', exitIpr: true },
+  { run: 'sdk-probe-1', ip: '138.226.252.51', nodeId: 3400, host: 'nym-exit.ca05.bhsysmx.st', exitIpr: true },
+  { run: 'sdk-probe-2', ip: '145.223.69.243', nodeId: 1877, host: 'mix-fsf.testnet25.capetown', exitIpr: true },
+  { run: 'browser-probe', ip: '94.16.119.148', nodeId: 2683, host: 'gw-de-02.nym.aethergate.org', exitIpr: true },
+] as const;
+
+export const RPC_LATENCY_BASELINE = [
+  { endpoint: 'bsc-testnet-rpc.publicnode.com', coldMs: 16500, warmMixnetMs: 728, directMs: 342, logLimit: '10,000 blocks + wss' },
+  { endpoint: '97.rpc.thirdweb.com', coldMs: 8000, warmMixnetMs: 1138, directMs: 344, logLimit: '1,000 blocks (fallback)' },
+  { endpoint: 'opbnb-testnet-rpc.bnbchain.org', coldMs: 9576, warmMixnetMs: 1265, directMs: 137, logLimit: 'EIP-1193 chain 5611' },
+  { endpoint: 'api-v2.0xbow.io (mainnet ASP)', coldMs: 13600, warmMixnetMs: 900, directMs: 364, logLimit: '1,550 leaves (6.9s warm / 364ms direct)' },
+  { endpoint: 'v2.fastrelay.xyz (mainnet relayer)', coldMs: 11900, warmMixnetMs: 9200, directMs: 235, logLimit: '/v1/details/evm/56 (1,343 B)' },
+] as const;
+
+export const LIVE_CHAIN97_DEPLOYMENT = {
+  network: liveChain97Data.network,
+  chainId: liveChain97Data.chainId,
+  deploymentBlock: liveChain97Data.deploymentBlock,
+  lastDeployBlock: liveChain97Data.lastDeployBlock,
+  deployedAt: liveChain97Data.deployedAt,
+  deployer: liveChain97Data.deployer,
+  totalDeployTxs:
+    liveChain97Data.transactions.length +
+    liveChain97Data.swaps.transactions.length +
+    liveChain97Data.yield.transactions.length,
+  contracts: {
+    accessRouter: liveChain97Data.contracts.accessRouter as `0x${string}`,
+    keystore: liveChain97Data.contracts.keystore as `0x${string}`,
+    aspRegistry: liveChain97Data.contracts.aspRegistry as `0x${string}`,
+    poolVault: liveChain97Data.contracts.poolVault as `0x${string}`,
+    entrypoint: liveChain97Data.contracts.entrypoint as `0x${string}`,
+    privacyPoolRelay: liveChain97Data.contracts.privacyPoolRelay as `0x${string}`,
+    relaySwaps: liveChain97Data.swaps.relaySwaps as `0x${string}`,
+    erc5564Announcer: liveChain97Data.contracts.erc5564Announcer as `0x${string}`,
+    yieldShare: liveChain97Data.yield.native.share as `0x${string}`,
+    yieldZap: liveChain97Data.yield.native.zap as `0x${string}`,
+    yieldRouter: liveChain97Data.yield.native.router as `0x${string}`,
+    mockWeth9: liveChain97Data.yield.native.underlying as `0x${string}`,
+  },
+  contractRows: [
+    { name: 'PoolVault (Proxy)', address: liveChain97Data.contracts.poolVault, role: 'Privacy Pools v2 shielded pool', verified: 'Impl Sourcify verified' },
+    { name: 'Entrypoint (Proxy)', address: liveChain97Data.contracts.entrypoint, role: 'Deposits & asset configuration', verified: 'Impl Sourcify verified' },
+    { name: 'Keystore (Proxy)', address: liveChain97Data.contracts.keystore, role: 'Nullifying & viewing key registry', verified: 'Impl Sourcify verified' },
+    { name: 'ASPRegistry (Proxy)', address: liveChain97Data.contracts.aspRegistry, role: 'Association-set root registry', verified: 'Impl Sourcify verified' },
+    { name: 'PrivacyPoolRelay', address: liveChain97Data.contracts.privacyPoolRelay, role: 'Relayed private spends & withdrawals', verified: 'Sourcify verified' },
+    { name: 'AccessRouter', address: liveChain97Data.contracts.accessRouter, role: 'Role-based protocol governance', verified: 'Sourcify verified' },
+    { name: 'RelaySwaps', address: liveChain97Data.swaps.relaySwaps, role: 'Yield zap allowlist & swaps relay', verified: '2 zaps approved' },
+    { name: 'ERC5564Announcer', address: liveChain97Data.contracts.erc5564Announcer, role: 'Canonical stealth announcements', verified: 'Canonical ERC-5564' },
+    { name: 'PPYieldToken (ppWETH)', address: liveChain97Data.yield.native.share, role: 'Simulated native yield share', verified: 'Simulated (MockAavePool)' },
+    { name: 'PPYieldTokenZap', address: liveChain97Data.yield.native.zap, role: 'Simulated native yield zap', verified: 'Approved on RelaySwaps' },
+    { name: 'PPRouter (Native)', address: liveChain97Data.yield.native.router, role: 'Simulated native yield router', verified: 'Simulated (MockAavePool)' },
+    { name: 'MockWETH9', address: liveChain97Data.yield.native.underlying, role: 'Simulated wrapped native BNB', verified: 'Simulated' },
+  ],
+  smokeTxs: [
+    {
+      step: '1a',
+      action: 'Keystore.setAuthPolicy',
+      block: 149225807,
+      gasUsed: 192432,
+      hash: '0x00cdbd269bb81da2616ba3d06e7f9fb71b145f961f1931234c70ffc623bec883',
+      detail: 'Registered deployer EIP-712 auth policy on live Chain 97 Keystore',
+    },
+    {
+      step: '1b',
+      action: 'Keystore.setViewingKey',
+      block: 149225812,
+      gasUsed: 50693,
+      hash: '0x1c6ecb14f6b3199d42ec0a17823edf4adc28f7711ec4eb87aabf997b81a899de',
+      detail: 'Registered deployer viewing key on live Chain 97 Keystore',
+    },
+    {
+      step: '2',
+      action: 'Entrypoint.deposit (0.001 tBNB)',
+      block: 149225819,
+      gasUsed: 493465,
+      hash: '0x46efd3457525e78850fa1c8dc090ca6db502b23b3becea5ee88a627a2519f883',
+      detail: 'Real Groth16 deposit proof (956 ms); PoolVault.roots(0) updated & 0.001 tBNB locked',
+    },
+    {
+      step: '3',
+      action: 'ASPRegistry.updateASPRoot',
+      block: 149225832,
+      gasUsed: 102188,
+      hash: '0x0b58d10e0f6000f43633805607cf7209920ce664728ddac572d691fdb5316843',
+      detail: 'Published approved root 0x0ca90651…5f74e4 verified via cast call latestASPRoot()',
+    },
+  ],
+} as const;
+
+export const FORK_E2E_SUMMARY = {
+  network: 'anvil-fork-97-i1',
+  chainId: 97,
+  deployBlock: 149189506,
+  epochBlocks: 10000,
+  totalWallSeconds: 358.6,
+  totalWireRequests: 1054,
+  routeLogEntries: 1057,
+  userSpecificUpstreamRequests: 0,
+  legitimatePathRefusals: 0,
+  plantedRefused: 4,
+  aspLabelStatusHttpCode: 404,
+  yieldEquivalenceChecks: 112,
+  yieldEquivalenceMismatches: 0,
+  deployment: {
+    poolVault: '0x4e824723d59eB8392B577dc5114da4ddB46D59Fe' as const,
+    entrypoint: '0x03Fd87856Ee08E65852182877f667586E392bF6B' as const,
+    keystore: '0xe00207ff03b227002fA45e2BB35A96C0e86A1D11' as const,
+    aspRegistry: '0x7cfc35B82FEe38726a1469FAd8766576F4Ce8AB2' as const,
+    privacyPoolRelay: '0xE3577ad752a752D910FDf157A483BCe0043E1729' as const,
+    erc5564Announcer: '0x55649E01B5Df198D18D95b5cc5051630cfD45564' as const,
+    yieldShare: '0x3406996c6D760B6725cd13D769B3ff168Ccdfa37' as const,
+    yieldZap: '0x3d930f5c6cD0F1A834574A74a5b8D303915ce03B' as const,
+    yieldRouter: '0xBa0Add24bcc1cE96d00cC2239Dac973455eE90aC' as const,
+    mockWeth9: '0xf8EB0aA702Fc1B07fFB6F37fB8c3b3878d98A726' as const,
+  },
+  proofTimings: [
+    { circuit: 'deposit', runs: 3, minMs: 338, medianMs: 732, maxMs: 1148 },
+    { circuit: 'ragequit', runs: 1, minMs: 1348, medianMs: 1348, maxMs: 1348 },
+    { circuit: 'transact_1x1', runs: 4, minMs: 2166, medianMs: 2565, maxMs: 3047 },
+    { circuit: 'transact_1x2', runs: 6, minMs: 2186, medianMs: 2422, maxMs: 3171 },
+  ],
+  recordedSteps: [
+    { step: 1, label: 'Register Keystores (Alice & Bob)', ctx: 'deposit', ms: 5200, tx: '0x993e0494…84fd4a', detail: '4 txs (auth policy + viewing key × 2)' },
+    { step: 2, label: 'Shield 0.15 Native BNB', ctx: 'deposit', ms: 3653, tx: '0xffe8cc11…ca888a', detail: 'deposit proof 1.15 s · 493,441 gas' },
+    { step: 3, label: 'ASP Batch Approval & Local Root Check', ctx: 'spend', ms: 29467, tx: '0x916b450b…45aba4', detail: 'rootVerified: true · setSize: 1 · /labels 404' },
+    { step: 4, label: 'Private Transfer Alice → Bob 0.04 BNB', ctx: 'spend', ms: 32823, tx: '0xcb6f1e02…ee8a635', detail: 'shape 1x2 · tx.from = relayer · 783,878 gas' },
+    { step: 5, label: 'ERC-5564 Stealth Payment (0.015 BNB)', ctx: 'spend', ms: 8223, tx: '0xdcbea387…207c25', detail: 'shape 1x1 · stealth 0x26e1…f8e9 · key recovered' },
+    { step: 6, label: 'EIP-712 Signed Payment Request (0.01 BNB)', ctx: 'spend', ms: 51072, tx: '0xb98742e2…6b8947', detail: 'shape 1x2 · tampered memo rejected · Keystore verified' },
+    { step: 7, label: 'Relayed Withdraw to Fresh Address (0.02 BNB)', ctx: 'spend', ms: 10652, tx: '0xc69fdea2…e8a1a6', detail: 'shape 1x1 · Bob nonce 2 → 2 (zero gas spent)' },
+    { step: 8, label: 'Cold register-and-withdrawal (Dave, 0 gas)', ctx: 'spend', ms: 62832, tx: '0x2885d750…dd55f8', detail: 'shape 1x1 · Dave balance 0, nonce 0 · 0.015 BNB out' },
+    { step: 9, label: 'Simulated Yield Deposit & Relayed Withdraw', ctx: 'deposit/spend', ms: 30741, tx: '0xa6e2ee2e…5bc303', detail: '112/112 math checks · ppWETH.allowance intercepted · 0 WBNB left' },
+    { step: 10, label: 'Ragequit Unapproved 0.005 BNB Deposit', ctx: 'deposit', ms: 26661, tx: '0x19d77391…15ddae', detail: 'ragequit proof 1.35 s · note status EXITED' },
+    { step: 11, label: 'Wire Egress Audit & Planted Leaks', ctx: 'audit', ms: 2, tx: '1,054 wire reqs', detail: '0 targeted leaks · 4/4 planted leaks refused' },
+    { step: 12, label: 'CLI Dual-Process Exit Isolation', ctx: 'deposit/spend', ms: 97171, tx: '198.51.100.41/42', detail: 'distinct exits verified · same-exit collision rejected' },
+  ],
+  initialShapes: [
+    { at: '2026-12-18T12:02:12.585Z', kind: 'transfer' as const, inputs: 1, outputs: 2, shape: '1x2', distinctLabels: 1, txHash: '0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635' as const },
+    { at: '2026-12-18T12:02:44.606Z', kind: 'stealth' as const, inputs: 1, outputs: 1, shape: '1x1', distinctLabels: 1, txHash: '0xdcbea387211d89dc2d74720e664c17a08e04e03cf3f6eeb07c2449c8bf207c25' as const },
+    { at: '2026-12-18T12:03:15.031Z', kind: 'payment-request' as const, inputs: 1, outputs: 2, shape: '1x2', distinctLabels: 1, txHash: '0xb98742e2bdfb6ba607442de1d9483dde19504fa7f3f2c3c4b6cb2c606d6b8947' as const },
+    { at: '2026-12-18T12:03:47.170Z', kind: 'withdraw' as const, inputs: 1, outputs: 1, shape: '1x1', distinctLabels: 1, txHash: '0xc69fdea24dfb19fc38eb31a501dbc2eafb7bc3afdacd928cfae51869b0e8a1a6' as const },
+    { at: '2026-12-18T12:04:50.000Z', kind: 'cold-register-withdraw' as const, inputs: 1, outputs: 1, shape: '1x1', distinctLabels: 1, txHash: '0x2885d75006251c4d07a1de2235b5b4a1db7c9accb8e71437da926ef635dd55f8' as const },
+    { at: '2026-12-18T12:05:20.743Z', kind: 'yield-withdraw' as const, inputs: 1, outputs: 1, shape: '1x1', distinctLabels: 1, txHash: '0xa6e2ee2ef3c815b7775918ed5841a95d71ef21bb6ebbd4dc6693e354675bc303' as const },
+  ],
+};
+
+export const MIRROR_COMPARISON = {
+  l2Run1: {
+    label: 'L2 Controlled Fork (Run 1)',
+    sdkTotal: 118,
+    sdkLeaks: 53,
+    sdkAspCursors: 5,
+    twofoldTotal: 140,
+    twofoldLeaks: 0,
+    twofoldAspCursors: 0,
+    breakdown: [
+      { call: 'PoolVault.commitments(c)', selector: '0x49ce8997', sdkCount: 10, twofoldCount: 0, leak: 'Reveals exact note commitments owned by wallet' },
+      { call: 'Keystore.nullifyingKeys(owner)', selector: '0x696f0061', sdkCount: 10, twofoldCount: 0, leak: 'Reveals depositor address is spending right now' },
+      { call: 'Keystore.viewingKeys(recipient)', selector: '0x03bb850a', sdkCount: 3, twofoldCount: 0, leak: 'Reveals exact recipient address before transfer' },
+      { call: 'eth_getLogs (per-client cursor)', selector: 'eth_getLogs', sdkCount: 30, twofoldCount: 0, leak: 'Links sessions via unique fromBlock / exit block' },
+      { call: 'ASP note-events?since&until', selector: 'HTTP GET', sdkCount: 5, twofoldCount: 0, leak: 'Links sessions via unaligned per-user sync cursor' },
+      { call: 'ppWETH.allowance(owner, entrypoint)', selector: '0xdd62ed3e', sdkCount: 1, twofoldCount: 0, leak: 'SDK 1.1.0 native yield bug caught & sealed locally in I1' },
+    ],
+  },
+  i1Full: {
+    label: 'I1 Full 10-Flow Audit (1,054 Wire Requests)',
+    sdkTotal: 1054,
+    sdkLeaks: 53,
+    sdkAspCursors: 5,
+    twofoldTotal: 1054,
+    twofoldLeaks: 0,
+    twofoldAspCursors: 0,
+    breakdown: [
+      { call: 'PoolVault.commitments(c)', selector: '0x49ce8997', sdkCount: 10, twofoldCount: 0, leak: 'Answered locally from LeanIMT verified mirror' },
+      { call: 'Keystore.nullifyingKeys(owner)', selector: '0x696f0061', sdkCount: 10, twofoldCount: 0, leak: 'Answered locally from mirrored Keystore events' },
+      { call: 'Keystore.viewingKeys(recipient)', selector: '0x03bb850a', sdkCount: 3, twofoldCount: 0, leak: 'Answered locally from mirrored Keystore events' },
+      { call: 'eth_getLogs (per-client cursor)', selector: 'eth_getLogs', sdkCount: 30, twofoldCount: 0, leak: 'Enforced EPOCH_BLOCKS = 10,000 alignment' },
+      { call: 'PPYieldToken.previewRedeem / quote', selector: '0x4cdad506', sdkCount: 8, twofoldCount: 0, leak: 'Computed locally in YieldLocalRpcInteractor (112/112 exact)' },
+      { call: 'ppWETH.allowance(owner, entrypoint)', selector: '0xdd62ed3e', sdkCount: 1, twofoldCount: 0, leak: 'Intercepted locally for registered native yield vault only' },
+    ],
+  },
+};
+
+export const MAINNET_AUDIT = {
+  window: '2026-09-02 to 2026-12-18 (106 days)',
+  blocks: '119,401,450 – 140,038,642',
+  deposits: 219,
+  withdrawals: 291,
+  ragequits: 54,
+  inPoolTransfers: 0,
+  relayerSignerSharePct: 99.0,
+  relayerSignerCount: '288 / 291',
+  singleDepositRootUpdatesPct: 55,
+  singleDepositRootUpdatesCount: '121 / 219',
+  medianApprovalDelaySec: 568,
+  within10MinPct: 57,
+  zeroOrOneHopRecipientPct: 32,
+  zeroOrOneHopCount: '23 / 72',
+  exactAmountLinkPct: 7.2,
+  ragequitMatched: '53 / 53',
+  aspLeavesCount: 1550,
+  poolBalances: [
+    { asset: 'BNB', balance: '0.963 BNB', deposits: 111, withdrawals: 159, ragequits: 47 },
+    { asset: 'ppUSDT', balance: '7,068.6 ppUSDT', deposits: 94, withdrawals: 122, ragequits: 4 },
+    { asset: 'FDUSD', balance: '39.2 FDUSD', deposits: 11, withdrawals: 8, ragequits: 3 },
+    { asset: 'USDT', balance: '25.0 USDT', deposits: 2, withdrawals: 1, ragequits: 0 },
+    { asset: 'U', balance: '9.97 U', deposits: 1, withdrawals: 1, ragequits: 0 },
+  ],
+};
