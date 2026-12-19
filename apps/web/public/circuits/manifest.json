@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "upstreamRepo": "0xbow-io/privacy-pools-v2-monorepo",
+  "upstreamCommit": "c06c4b984da848cf517ee4a3e9b933d3188c06e0",
+  "license": "GPL-3.0-or-later",
+  "ceremony": "ppv2-ceremony phase-2 trusted setup (500 contributions + Ethereum RANDAO)",
+  "generatedAt": "2026-12-19T11:06:08.952Z",
+  "circuits": {
+    "deposit": {
+      "wasm": {
+        "path": "deposit/deposit.wasm",
+        "bytes": 2337270,
+        "sha256": "833e7b3c44a900a95496009a36284e11f57ba0385fab6b63f92075750817550a"
+      },
+      "zkey": {
+        "bytes": 1234244,
+        "sha256": "e6fb5283c7b7511b0422a773d9f054925969e47e8ddf55a6b38b590c951a73a4",
+        "chunks": [
+          {
+            "path": "deposit/groth16_pkey.zkey",
+            "bytes": 1234244,
+            "sha256": "e6fb5283c7b7511b0422a773d9f054925969e47e8ddf55a6b38b590c951a73a4"
+          }
+        ]
+      },
+      "vkey": {
+        "path": "deposit/groth16_vkey.json",
+        "bytes": 3849,
+        "sha256": "e4dc08cafe1aee2dd33eade9dd438f6ba041903d9f12aa08ebcf17e14467ac4d"
+      }
+    },
+    "ragequit": {
+      "wasm": {
+        "path": "ragequit/ragequit.wasm",
+        "bytes": 3085620,
+        "sha256": "95108046f922d9cb08a1d4e42c88708af03233551a5e13a7118d7a6eff5d31c4"
+      },
+      "zkey": {
+        "bytes": 6135282,
+        "sha256": "044abe871b1b79fecb6b4ca6128d08a142d7ce8665f439032953bae92f6ab076",
+        "chunks": [
+          {
+            "path": "ragequit/groth16_pkey.zkey",
+            "bytes": 6135282,
+            "sha256": "044abe871b1b79fecb6b4ca6128d08a142d7ce8665f439032953bae92f6ab076"
+          }
+        ]
+      },
+      "vkey": {
+        "path": "ragequit/groth16_vkey.json",
+        "bytes": 4458,
+        "sha256": "3bd709b35c387e845e30e7896dc8e4ac9708431ac1566606fc49cdd41641013b"
+      }
+    },
+    "transact_1x1": {
+      "wasm": {
+        "path": "transact_1x1/transact_1x1.wasm",
+        "bytes": 3239462,
+        "sha256": "bd13ab4130320f095cdee83b42e27877fc6c17f18be3fbdfc55436d33689d262"
+      },
+      "zkey": {
+        "bytes": 18144961,
+        "sha256": "e92ad88f417c034f073580658839b64fdd1ad3c89a86a9faa926728f80351121",
+        "chunks": [
+          {
+            "path": "transact_1x1/groth16_pkey.zkey",
+            "bytes": 18144961,
+            "sha256": "e92ad88f417c034f073580658839b64fdd1ad3c89a86a9faa926728f80351121"
+          }
+        ]
+      },
+      "vkey": {
+        "path": "transact_1x1/groth16_vkey.json",
+        "bytes": 4656,
+        "sha256": "2614e1ce5a5345c07b896fe65419396481053b7b5c2827e7e67938f8b33ff662"
+      }
+    },
+    "transact_1x2": {
+      "wasm": {
+        "path": "transact_1x2/transact_1x2.wasm",
+        "bytes": 3247355,
+        "sha256": "71ffcdc53e5808c89ebf735ef45d0ffabfce9e6f640d565adc4f02e36ad1a72e"
+      },
+      "zkey": {
+        "bytes": 18776273,
+        "sha256": "996b738388d50b8e85fa1c84b0733ac70ad3c2f320e226037d91ad8c8bf1335f",
+        "chunks": [
+          {
+            "path": "transact_1x2/groth16_pkey.zkey",
+            "bytes": 18776273,
+            "sha256": "996b738388d50b8e85fa1c84b0733ac70ad3c2f320e226037d91ad8c8bf1335f"
+          }
+        ]
+      },
+      "vkey": {
+        "path": "transact_1x2/groth16_vkey.json",
+        "bytes": 4853,
+        "sha256": "48673016eab7b6cbada6448469e3bc8cf6419254d3c6abd284585e95486f6313"
+      }
+    },
+    "transact_2x1": {
+      "wasm": {
+        "path": "transact_2x1/transact_2x1.wasm",
+        "bytes": 3339833,
+        "sha256": "a1fa16ad0824fe40df716e8bfd0716effad68dcb1ce81f108db596e6a752f15c"
+      },
+      "zkey": {
+        "bytes": 27073730,
+        "sha256": "3afe537fd4762cb6957f1c8532049879a4f29ed7c54ef893a8299dabf68d9ea5",
+        "chunks": [
+          {
+            "path": "transact_2x1/groth16_pkey.zkey.part0",
+            "bytes": 14680064,
+            "sha256": "36a5b4ffb564496b840202d6ad6ce5fb79f20901bebf71903283e7a8507fb30f"
+          },
+          {
+            "path": "transact_2x1/groth16_pkey.zkey.part1",
+            "bytes": 12393666,
+            "sha256": "56605ceb7eed458f532f924a9b44dd4d5d85f7fd9863018cab7efcc26a657b89"
+          }
+        ]
+      },
+      "vkey": {
+        "path": "transact_2x1/groth16_vkey.json",
+        "bytes": 4857,
+        "sha256": "044c1360d110e72c2ec0c1a8a64c6b7783881e06b89ef08d2b4123fb5a2c7857"
+      }
+    },
+    "transact_2x2": {
+      "wasm": {
+        "path": "transact_2x2/transact_2x2.wasm",
+        "bytes": 3347663,
+        "sha256": "578a1241233edffba81ca58c2fd0af48aa6434bd5a667caf02a5e3393a1b3664"
+      },
+      "zkey": {
+        "bytes": 27706906,
+        "sha256": "2083cba8cbeba5eb56756331fc01ce1849ebbec7bc64aaeb7a58a7417264f391",
+        "chunks": [
+          {
+            "path": "transact_2x2/groth16_pkey.zkey.part0",
+            "bytes": 14680064,
+            "sha256": "df2a7e1345813dbaec8453cd91732e9d1fd436ed528fd9d29971cf42845c8333"
+          },
+          {
+            "path": "transact_2x2/groth16_pkey.zkey.part1",
+            "bytes": 13026842,
+            "sha256": "fdf892e3f212b6680fa8b0675f054dbf40b1177ebda3f37183c09387d4726e95"
+          }
+        ]
+      },
+      "vkey": {
+        "path": "transact_2x2/groth16_vkey.json",
+        "bytes": 5059,
+        "sha256": "ea84de7a2b30c13503cd5f8238e57744b8c649a74385d4a2c1b0f19c598ca37a"
+      }
+    }
+  },
+  "correspondingSource": {
+    "path": "corresponding-source.tar.gz",
+    "bytes": 26261,
+    "sha256": "2f1ba8939a5a314bd74d697a5752da13014dc0edec95c7303d24e4e4f3bf8ac1"
+  }
+}

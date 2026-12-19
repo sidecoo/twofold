@@ -1,5 +1,6 @@
 // Twofold ASP entry point. Configuration comes from the environment (see config.ts).
 import { loadConfig } from "./config.js";
+import { TestnetFaucet } from "./faucet.js";
 import { Indexer } from "./indexer.js";
 import { IndexStore } from "./index-store.js";
 import { Asp } from "./asp.js";
@@ -37,7 +38,8 @@ export async function start(env: NodeJS.ProcessEnv = process.env, quiet = false)
     );
     await indexer.sync();
     const scheduler = new Scheduler(config, asp, indexer, log);
-    const server = new AspServer(config, asp, indexer, scheduler, log);
+    const faucet = config.faucetEnabled ? new TestnetFaucet(config) : undefined;
+    const server = new AspServer(config, asp, indexer, scheduler, log, faucet);
     await server.listen();
     indexer.start();
     await scheduler.start();

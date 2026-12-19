@@ -677,8 +677,10 @@ function hex(v: bigint): string {
 
 /** Provider response-size / range caps (viem LimitExceededRpcError -32005, InvalidParamsRpcError -32602) preserved on `.cause`. */
 function isProviderLimit(error: unknown): boolean {
-    const cause = (error as { cause?: { code?: number } } | null)?.cause;
-    return cause?.code === -32005 || cause?.code === -32602;
+    const cause = (error as { cause?: { code?: number; message?: string; details?: string } } | null)?.cause;
+    if (cause?.code === -32005 || cause?.code === -32602) return true;
+    const msg = `${error instanceof Error ? error.message : ""} ${cause?.message ?? ""} ${cause?.details ?? ""}`;
+    return /maximum allowed number of requested blocks|exceed maximum block range|query returned more than|limit exceeded/i.test(msg);
 }
 
 export async function createChainMirror(options: MirrorOptions): Promise<Mirror> {

@@ -46,6 +46,9 @@ export default defineConfig({
       allow: [repoRoot],
     },
   },
+  worker: {
+    format: 'es',
+  },
   build: {
     target: 'es2022',
     sourcemap: false,

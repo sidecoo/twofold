@@ -1,5 +1,6 @@
 import {
   CryptoService,
+  EIP1193WalletInteractor,
   type Address,
   type Hash,
   type Hex,
@@ -7,7 +8,19 @@ import {
   type ProtocolKeys,
   type WalletInteractorConfig,
 } from '@0xbow/privacy-pools-v2-sdk';
-import { keccak256, toBytes, type Account, type PublicClient, type WalletClient } from 'viem';
+import {
+  createWalletClient,
+  custom,
+  defineChain,
+  http,
+  keccak256,
+  toBytes,
+  type Account,
+  type PublicClient,
+  type Transport,
+  type WalletClient,
+} from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 export interface TypedDataDomain {
   name?: string;
@@ -121,5 +134,139 @@ export function createViemWalletSigner(args: {
           },
         }
       : {}),
+  };
+}
+
+export interface Eip1193ProviderLike {
+  request(args: { method: string; params?: readonly unknown[] | Record<string, unknown> }): Promise<unknown>;
+}
+
+/**
+ * Wraps a browser EIP-1193 wallet provider (MetaMask, Rabby, etc.) using the SDK's
+ * `EIP1193WalletInteractor` with active-chain pinning before every transaction.
+ */
+export function createEip1193WalletSigner(args: {
+  provider: Eip1193ProviderLike;
+  address: Address;
+  chainId: number;
+  allowBroadcast?: boolean;
+}): WalletSigner {
+  const { provider, address, chainId, allowBroadcast = true } = args;
+  const chain = defineChain({
+    id: chainId,
+    name: `twofold-evm-${chainId}`,
+    nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+    rpcUrls: { default: { http: [] } },
+  });
+  const walletClient = createWalletClient({
+    account: address,
+    chain,
+    transport: custom(provider as never),
+  });
+  const walletInteractor = allowBroadcast
+    ? new EIP1193WalletInteractor({ provider: provider as never, expectedChainId: chainId })
+    : undefined;
+
+  return {
+    address,
+    async signTypedData(params: TypedDataParams): Promise<Hex> {
+      return (await walletClient.signTypedData({
+        account: address,
+        domain: params.domain,
+        types: params.types,
+        primaryType: params.primaryType,
+        message: params.message,
+      } as never)) as Hex;
+    },
+    ...(allowBroadcast
+      ? {
+          async sendTransaction(tx: { to: Address; data: Hex; value?: bigint }): Promise<Hash> {
+            return (await walletClient.sendTransaction({
+              account: address,
+              chain,
+              to: tx.to,
+              data: tx.data,
+              value: tx.value ?? 0n,
+            })) as Hash;
+          },
+          walletInteractor,
+        }
+      : {}),
+  };
+}
+
+export interface EphemeralWalletHandle {
+  readonly address: Address;
+  readonly signer: WalletSigner;
+  exportPrivateKey(): Hex | null;
+  wipe(): void;
+}
+
+/**
+ * Creates a fresh CSPRNG in-memory EVM wallet for zero-friction browser testing.
+ * When `transport` is a Nym `TunnelContext.viemTransport()`, all RPC calls stay inside the tunnel.
+ */
+export function createEphemeralWalletSigner(args: {
+  chainId: number;
+  rpcUrl: string;
+  transport?: Transport;
+  privateKey?: Hex;
+  allowBroadcast?: boolean;
+}): EphemeralWalletHandle {
+  let key: Hex | null = args.privateKey ?? (generatePrivateKey() as Hex);
+  let wiped = false;
+  let account: ReturnType<typeof privateKeyToAccount> | null = privateKeyToAccount(key);
+  const address = account.address as Address;
+  const chain = defineChain({
+    id: args.chainId,
+    name: `twofold-ephemeral-${args.chainId}`,
+    nativeCurrency: { name: 'tBNB', symbol: 'tBNB', decimals: 18 },
+    rpcUrls: { default: { http: [args.rpcUrl] } },
+  });
+  let walletClient: WalletClient | undefined =
+    args.allowBroadcast !== false
+      ? createWalletClient({
+          account,
+          chain,
+          transport: args.transport ?? http(args.rpcUrl),
+        })
+      : undefined;
+  let innerSigner: WalletSigner | null = createViemWalletSigner({ account, walletClient });
+
+  const assertAlive = (): WalletSigner => {
+    if (wiped || !innerSigner) {
+      throw new Error('ephemeral wallet has been wiped');
+    }
+    return innerSigner;
+  };
+
+  const signer: WalletSigner = {
+    address,
+    signTypedData: async (params) => assertAlive().signTypedData(params),
+    ...(walletClient
+      ? {
+          sendTransaction: async (tx) => {
+            const s = assertAlive();
+            if (!s.sendTransaction) throw new Error('ephemeral wallet broadcast disabled');
+            return s.sendTransaction(tx);
+          },
+          get walletInteractorConfig() {
+            return assertAlive().walletInteractorConfig;
+          },
+        }
+      : {}),
+  };
+
+  return {
+    address,
+    signer,
+    exportPrivateKey: () => (wiped ? null : key),
+    wipe: () => {
+      wiped = true;
+      key = null;
+      account = null;
+      walletClient = undefined;
+      innerSigner = null;
+    },
   };
 }

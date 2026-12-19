@@ -13,3 +13,7 @@ anvil-state*.json
 .state/
 .work/
 infra/chain97/deployments/anvil-*.json
+# Large compiled Groth16 circuit artifacts (regenerated via `npm run stage:circuits` in apps/web)
+apps/web/public/circuits/*/*.wasm
+apps/web/public/circuits/*/*.zkey*
+apps/web/public/circuits/corresponding-source.tar.gz

@@ -6,6 +6,8 @@ export interface BrowserGuardOptions extends GuardOptions {
   target?: Record<string, any>;
   /** Allow requests to the page's own origin (installer only; leave off once the service worker serves the shell). */
   allowSameOrigin?: boolean;
+  /** Allow same-origin dedicated Workers (e.g. local Groth16 Web Worker prover). */
+  allowSameOriginWorker?: boolean;
 }
 
 /**

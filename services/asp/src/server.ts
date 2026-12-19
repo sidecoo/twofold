@@ -8,6 +8,7 @@ import { bigintToHex } from "@0xbow/privacy-pools-v2-sdk";
 
 import type { Asp } from "./asp.js";
 import type { Config } from "./config.js";
+import { FaucetError, type TestnetFaucet } from "./faucet.js";
 import type { Indexer } from "./indexer.js";
 import { RULES_VERSION, ruleList } from "./rules.js";
 import { currentSlotInfo, nextSlot, type Scheduler } from "./schedule.js";
@@ -32,6 +33,8 @@ export class AspServer {
     private readonly server: http.Server;
     private readonly accessLog: string;
     private snapshotCache: { key: string; body: unknown } | undefined;
+    private tokens: number;
+    private lastRefillMs: number;
 
     constructor(
         private readonly config: Config,
@@ -39,7 +42,10 @@ export class AspServer {
         private readonly indexer: Indexer,
         private readonly scheduler: Scheduler,
         private readonly log: (line: string) => void,
+        private readonly faucet?: TestnetFaucet,
     ) {
+        this.tokens = Math.max(1, config.globalRateBurst);
+        this.lastRefillMs = Date.now();
         mkdirSync(config.dataDir, { recursive: true });
         this.accessLog = join(config.dataDir, "access.log");
         this.server = http.createServer((req, res) => {
@@ -106,7 +112,7 @@ export class AspServer {
         const url = new URL(req.url ?? "/", "http://asp.local");
         const method = req.method ?? "GET";
         res.setHeader("Access-Control-Allow-Origin", "*");
-        res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+        res.setHeader("Access-Control-Allow-Methods", this.faucet ? "GET, POST, OPTIONS" : "GET, OPTIONS");
         res.setHeader("Access-Control-Allow-Headers", "Content-Type");
         let cls = "unmatched";
         let status = 500;
@@ -132,6 +138,26 @@ export class AspServer {
                 this.send(res, status, result ?? { error: "not_found" });
                 return;
             }
+            if (url.pathname !== "/health" && !this.consumeToken()) {
+                cls = "rate_limited";
+                status = 429;
+                this.send(res, 429, { error: "rate_limited", message: "global request rate limit exceeded" });
+                return;
+            }
+            if (url.pathname === "/faucet" && method === "POST") {
+                cls = "faucet";
+                if (!this.faucet) {
+                    status = 404;
+                    this.send(res, 404, { error: "not_found" });
+                    return;
+                }
+                const body = (await readJson(req)) as Record<string, unknown> | undefined;
+                const recipient = typeof body?.address === "string" ? body.address.trim() : "";
+                const result = await this.faucet.drip(recipient);
+                status = 200;
+                this.send(res, 200, result);
+                return;
+            }
             const route = method === "GET" ? this.match(url.pathname) : undefined;
             if (!route) {
                 status = 404;
@@ -144,7 +170,7 @@ export class AspServer {
             status = 200;
             this.send(res, 200, payload);
         } catch (error) {
-            if (error instanceof HttpError) {
+            if (error instanceof HttpError || error instanceof FaucetError) {
                 status = error.status;
                 this.send(res, error.status, { error: error.status === 400 ? "bad_request" : "error", message: error.message });
             } else {
@@ -157,7 +183,8 @@ export class AspServer {
             this.log(`${method} ${cls} ${status} ${Date.now() - started}ms`);
             if (cls !== "preflight") {
                 try {
-                    appendFileSync(this.accessLog, JSON.stringify({ t: new Date().toISOString(), route: cls, ip: this.sourceIp(req) }) + "\n");
+                    const loggedIp = cls === "faucet" ? "redacted" : this.sourceIp(req);
+                    appendFileSync(this.accessLog, JSON.stringify({ t: new Date().toISOString(), route: cls, ip: loggedIp }) + "\n");
                 } catch {
                     /* the request has been answered; a full disk must not turn into a failed request */
                 }
@@ -176,9 +203,21 @@ export class AspServer {
         }
     }
 
+    private consumeToken(): boolean {
+        if (this.config.globalRatePerSec <= 0 || this.config.globalRateBurst <= 0) return true;
+        const now = Date.now();
+        const elapsedSec = Math.max(0, (now - this.lastRefillMs) / 1000);
+        this.lastRefillMs = now;
+        this.tokens = Math.min(this.config.globalRateBurst, this.tokens + elapsedSec * this.config.globalRatePerSec);
+        if (this.tokens < 1) return false;
+        this.tokens -= 1;
+        return true;
+    }
+
     private match(pathname: string): Route | undefined {
         const state = this.asp.store.state;
         if (pathname === "/health") return { cls: "health", run: () => this.health() };
+        if (pathname === "/faucet" && this.faucet) return { cls: "faucet", run: () => this.faucet!.status() };
         if (pathname === "/association-set/root") return { cls: "association-set/root", run: () => ({ root: state.publishedRoot }) };
         if (pathname === "/association-set/leaves") return { cls: "association-set/leaves", run: () => ({ leaves: state.leaves }) };
         if (pathname === "/public-key") return { cls: "public-key", run: () => ({ publicKey: this.asp.publicKey }) };
@@ -201,8 +240,10 @@ export class AspServer {
             head: this.indexer.head,
             published: { leaves: state.leaves.length, root: state.publishedRoot },
             batches: state.batchSeq,
+            pendingDeposits: state.pending.length,
             mode: this.config.batchMode,
             demo: this.config.batchMode === "demo",
+            faucet: this.faucet ? this.faucet.status() : { enabled: false },
         };
     }
 
@@ -220,6 +261,7 @@ export class AspServer {
                 ...(this.config.batchMode === "demo" ? { intervalSeconds: this.config.demoIntervalSeconds } : {}),
                 next: this.config.batchMode === "manual" ? null : nextSlot(this.config, new Date()).toISOString(),
                 last: this.asp.store.state.lastSlot,
+                pendingCount: this.asp.store.state.pending.length,
                 ...slot,
             },
             rules: ruleList(this.config),

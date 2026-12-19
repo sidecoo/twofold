@@ -69,6 +69,10 @@ import {
   type StealthRelayerHandle,
 } from './stealth.ts';
 import {
+  SwapLocalRpcInteractor,
+  createChain97MockSwapQuoteProvider,
+} from './swaps.ts';
+import {
   YieldLocalRpcInteractor,
   erc4626PreviewRedeem,
   readVaultMathState,
@@ -143,7 +147,7 @@ export function assertRelayQuoteAcceptable(
   quote: RelayerQuoteLike,
   params: {
     readonly expectedAmount: bigint;
-    readonly mode: 'gross' | 'net';
+    readonly mode: 'gross' | 'net' | 'swap';
     readonly maxRelayFeeBps?: number;
     readonly defaultMaxRelayFeeBps?: number;
     readonly allowHighRelayFee?: boolean;
@@ -184,6 +188,9 @@ export function assertRelayQuoteAcceptable(
   }
 
   const expectedAmountSent = mode === 'gross' ? expectedAmount : expectedAmount + feeAmount;
+  if (mode === 'swap' && (quote.amountSent === undefined || quote.amountSent === '')) {
+    return { feeAmount, amountSent: expectedAmountSent };
+  }
   const amountSent = parseQuoteBigInt(quote.amountSent, 'quote.amountSent');
   if (amountSent !== expectedAmountSent) {
     throw new RelayQuoteError(
@@ -313,6 +320,20 @@ export interface RagequitResult {
   readonly commitment: Hash;
 }
 
+export interface WithdrawAndSwapResult {
+  readonly txHash: Hash;
+  readonly recipient: Address;
+  readonly tokenIn: Address;
+  readonly outputToken: Address;
+  readonly netSwapAmount: bigint;
+  readonly minOutputAmount: bigint;
+  readonly relayerFee: string;
+  readonly swapTarget: Address;
+  readonly dustRecipient: Address;
+  readonly localDecodedCalls: number;
+  readonly shape: SpendShapeRecord;
+}
+
 type SdkSession = Awaited<ReturnType<PoolSessionBuilder['create']>> & {
   yieldFor(tokenAddress: Address): YieldSessions | undefined;
 };
@@ -330,6 +351,7 @@ export class TwofoldWallet {
   readonly address?: Address;
   readonly mirror?: Mirror;
   readonly rpcInteractor?: YieldLocalRpcInteractor;
+  readonly swapRpcInteractor?: SwapLocalRpcInteractor;
   readonly session?: SdkSession;
 
   private readonly signer?: WalletSigner;
@@ -353,6 +375,7 @@ export class TwofoldWallet {
     signer?: WalletSigner;
     mirror?: Mirror;
     rpcInteractor?: YieldLocalRpcInteractor;
+    swapRpcInteractor?: SwapLocalRpcInteractor;
     session?: SdkSession;
     relayerInfo?: RelayerInfo<Address>;
     relayerDetails?: RelayerChainDetails<Address>;
@@ -372,6 +395,7 @@ export class TwofoldWallet {
     this.signer = init.signer;
     this.mirror = init.mirror;
     this.rpcInteractor = init.rpcInteractor;
+    this.swapRpcInteractor = init.swapRpcInteractor;
     this.session = init.session;
     this.relayerInfo = init.relayerInfo;
     this.relayerDetails = init.relayerDetails;
@@ -467,6 +491,7 @@ export class TwofoldWallet {
       },
       deploymentBlock: profile.deploymentBlock,
       epochBlocks: profile.epochBlocks,
+      maxLogRange: profile.epochBlocks < 10_000n ? profile.epochBlocks : 10_000n,
       upstream: upstreamRpc,
       asp: rawAsp,
       store: options.mirrorStore ?? new MemoryStore(),
@@ -484,6 +509,10 @@ export class TwofoldWallet {
       });
     }
     const yieldRpcInteractor = new YieldLocalRpcInteractor(mirror.rpcInteractor(), yieldConfigs);
+    const swapRpcInteractor = new SwapLocalRpcInteractor(
+      yieldRpcInteractor,
+      profile.swaps ? [profile.swaps.mockRouter] : [],
+    );
 
     // Only `spend` contexts talk to the relayer; `deposit` contexts send 0 requests to the relayer (SPEC G3).
     let relayerDetails: RelayerChainDetails<Address> | undefined;
@@ -557,7 +586,7 @@ export class TwofoldWallet {
 
     let builder = PoolSessionBuilder.fromConfig(baseConfig)
       .withHttpClient(httpClient)
-      .withRpcInteractor(yieldRpcInteractor)
+      .withRpcInteractor(swapRpcInteractor)
       .withAspDataProvider(mirror.aspDataProvider(rawAsp))
       .withRelayerInteractor(relayerHandle.interactor)
       .withEncryptedStorage({
@@ -590,6 +619,12 @@ export class TwofoldWallet {
       builder = builder.withYieldDeployments([y]);
     }
 
+    if (profile.swaps) {
+      builder = builder.withSwapQuoteProvider(
+        createChain97MockSwapQuoteProvider({ mockRouterAddress: profile.swaps.mockRouter }),
+      );
+    }
+
     const session = (await builder.create()) as SdkSession;
 
     return new TwofoldWallet({
@@ -600,6 +635,7 @@ export class TwofoldWallet {
       signer: options.signer,
       mirror,
       rpcInteractor: yieldRpcInteractor,
+      swapRpcInteractor,
       session,
       relayerInfo,
       relayerDetails,
@@ -1346,6 +1382,110 @@ export class TwofoldWallet {
       recipient: args.recipient,
       amount: args.amount,
       relayerFee: quote.feeAmount,
+      shape,
+    };
+  }
+
+  /**
+   * Proof-bound private withdraw-and-swap via RelaySwaps (supports both plain native tBNB -> ERC20
+   * and yield share unwrap -> ERC20 via `executeUnwrapped`). All `extractGenericSwapParameters`
+   * calldata checks run locally inside `SwapLocalRpcInteractor` (0 upstream RPC leaks).
+   */
+  async withdrawAndSwap(args: {
+    recipient: Address;
+    amount: bigint;
+    outputToken: Address;
+    tokenId?: Address;
+    inputCommitments?: Hash[];
+    dustRecipient?: Address;
+    maxRelayFeeBps?: number;
+    allowHighRelayFee?: boolean;
+  }): Promise<WithdrawAndSwapResult> {
+    const { session, relayerInfo } = this.assertWritable('withdrawAndSwap', 'spend');
+    await this.assertExitIsolation();
+    if (!this.profile.deployment.relaySwaps || this.profile.deployment.relaySwaps === zeroAddress) {
+      throw new TwofoldCoreError('RelaySwaps contract is not configured on this chain profile');
+    }
+    const tokenId = args.tokenId ?? (NATIVE_ASSET_ADDRESS as Address);
+    const inputs = await this.resolveSpendInputs(tokenId, args.amount, args.inputCommitments);
+    const swapRelayer: RelayerInfo<Address> = {
+      ...relayerInfo!,
+      processorAddress: this.profile.deployment.relaySwaps,
+    };
+
+    const quote = await session.prepareSwapQuote({
+      relayerInfo: swapRelayer,
+      amount: bigintToHex(args.amount),
+      tokenId,
+      outputToken: args.outputToken,
+      recipientAddress: args.recipient,
+      ...(args.dustRecipient ? { dustRecipient: args.dustRecipient } : {}),
+    });
+
+    // M2: enforce client-side gross conservation, target allowlist, non-zero minOutputAmount, and fee cap.
+    const netAmount = BigInt(quote.netAmount);
+    const feeAmount = BigInt(quote.selectedQuote.quote.feeAmount);
+    if (netAmount <= 0n || netAmount + feeAmount !== args.amount) {
+      throw new RelayQuoteError(
+        `relayer swap quote netAmount (${netAmount}) + feeAmount (${feeAmount}) != requested spend (${args.amount})`,
+      );
+    }
+    if (BigInt(quote.minOutputAmount) <= 0n) {
+      throw new RelayQuoteError(`relayer swap quote minOutputAmount must be positive, got ${quote.minOutputAmount}`);
+    }
+    if (
+      this.profile.swaps &&
+      quote.swapTarget.toLowerCase() !== this.profile.swaps.mockRouter.toLowerCase()
+    ) {
+      throw new RelayQuoteError(
+        `relayer swapTarget ${quote.swapTarget} does not match configured router ${this.profile.swaps.mockRouter}`,
+      );
+    }
+
+    assertRelayQuoteAcceptable(quote.selectedQuote.quote, {
+      expectedAmount: args.amount,
+      mode: 'swap',
+      maxRelayFeeBps: args.maxRelayFeeBps,
+      defaultMaxRelayFeeBps: this.defaultMaxRelayFeeBps ?? DEFAULT_MAX_RELAY_FEE_BPS,
+      allowHighRelayFee: args.allowHighRelayFee,
+    });
+
+    const receipt = await session.relayWithdrawAndSwap({
+      inputCommitments: inputs.map((n) => n.commitment as Hash),
+      amount: quote.netAmount,
+      tokenId,
+      recipientAddress: args.recipient,
+      outputToken: args.outputToken,
+      minOutputAmount: quote.minOutputAmount,
+      swapCalldata: quote.swapCalldata,
+      selectedQuote: quote.selectedQuote,
+      swapTarget: quote.swapTarget,
+      approvalAddress: quote.approvalAddress,
+      ...(args.dustRecipient ? { dustRecipient: args.dustRecipient } : {}),
+    } as never);
+    if (!receipt.status) {
+      throw new TwofoldCoreError(`relayed withdraw-and-swap reverted: ${receipt.txHash}`);
+    }
+
+    const shape = this.recordSpendShape({
+      kind: 'swap',
+      inputs: inputs.length,
+      outputs: 1,
+      distinctLabels: countDistinctLabels(inputs),
+      txHash: receipt.txHash as Hash,
+    });
+
+    return {
+      txHash: receipt.txHash as Hash,
+      recipient: args.recipient,
+      tokenIn: tokenId,
+      outputToken: args.outputToken,
+      netSwapAmount: BigInt(quote.netAmount),
+      minOutputAmount: BigInt(quote.minOutputAmount),
+      relayerFee: quote.selectedQuote.quote.feeAmount,
+      swapTarget: quote.swapTarget as Address,
+      dustRecipient: (args.dustRecipient ?? swapRelayer.address) as Address,
+      localDecodedCalls: this.swapRpcInteractor?.decodedCount ?? 0,
       shape,
     };
   }

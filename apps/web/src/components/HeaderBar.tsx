@@ -1,7 +1,7 @@
 import type { ContextRole } from '../lib/core-bridge.ts';
 
 export type OperatingMode = 'fork-evidence' | 'bsc-testnet-live' | 'mainnet-readonly';
-export type PrimarySection = 'contexts' | 'privacy-pools' | 'routing-audit' | 'visibility-evidence';
+export type PrimarySection = 'privacy-pools' | 'receipt-auditor' | 'visibility-evidence';
 
 export interface ActiveContextInfo {
   role: ContextRole;
@@ -21,10 +21,9 @@ interface HeaderBarProps {
 }
 
 const NAV_ITEMS: ReadonlyArray<{ id: PrimarySection; label: string }> = [
-  { id: 'contexts', label: 'Dual-Context Console' },
-  { id: 'privacy-pools', label: 'Privacy Pools v2' },
-  { id: 'routing-audit', label: 'Nym Routing & Mirror Audit' },
-  { id: 'visibility-evidence', label: 'Visibility & Evidence' },
+  { id: 'privacy-pools', label: 'Privacy Pools Wallet' },
+  { id: 'receipt-auditor', label: 'Receipt Auditor (/verify)' },
+  { id: 'visibility-evidence', label: 'Privacy & Evidence' },
 ];
 
 export function HeaderBar({
@@ -53,11 +52,7 @@ export function HeaderBar({
             <span className="badge badge--spend">▲ Spend Context Active</span>
           )}
           <span className="ribbon-kv">
-            <span>Client ID</span>
-            <strong className="mono">{activeContext.clientId}</strong>
-          </span>
-          <span className="ribbon-kv">
-            <span>Gateway</span>
+            <span>Transport</span>
             <strong className="mono">{activeContext.gateway}</strong>
           </span>
           <span className="ribbon-kv">
@@ -71,20 +66,12 @@ export function HeaderBar({
             Browser Guard: {activeContext.guardViolations} Leaks
           </span>
           <a
-            href="https://github.com/boowenchen/twofold"
+            href="https://github.com/sidecoo/twofold"
             target="_blank"
             rel="noopener noreferrer"
             className="badge badge--neutral"
           >
             GitHub ↗
-          </a>
-          <a
-            href="https://youtu.be/uxHpnAKH4jk"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="badge badge--neutral"
-          >
-            Demo Video ↗
           </a>
         </div>
       </div>
@@ -101,7 +88,7 @@ export function HeaderBar({
             </div>
             <div>
               <h1 className="brand-title">Twofold</h1>
-              <p className="brand-sub">Nym Mixnet Transport × Privacy Pools v2 · BNB Smart Chain</p>
+              <p className="brand-sub">Privacy Pools v2 Wallet — Private Payments, Swaps &amp; Yield · BNB Smart Chain</p>
             </div>
           </div>
 
@@ -120,7 +107,7 @@ export function HeaderBar({
               aria-pressed={mode === 'bsc-testnet-live'}
               onClick={() => onModeChange('bsc-testnet-live')}
             >
-              BSC Testnet (Chain 97)
+              BSC Testnet Live (Chain 97)
             </button>
             <button
               type="button"

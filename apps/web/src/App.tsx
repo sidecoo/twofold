@@ -1,58 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
 import { HeaderBar, type OperatingMode, type PrimarySection } from './components/HeaderBar.tsx';
-import { ContextConsole, type ContextProfileState } from './components/ContextConsole.tsx';
 import { PrivacyPoolsPanel } from './components/PrivacyPoolsPanel.tsx';
-import { RoutingAuditPanel } from './components/RoutingAuditPanel.tsx';
+import { ReceiptAuditorPanel } from './components/ReceiptAuditorPanel.tsx';
 import { VisibilityEvidencePanel } from './components/VisibilityEvidencePanel.tsx';
 import {
   BSC_MAINNET_READONLY_PROFILE,
   DEFAULT_TESTNET_PROFILE,
   armBrowserLeakGuard,
+  runLiveEgressPolicyProbes,
+  setBrowserGuardTestnetAllowlist,
+  type PaymentReceiptV1,
   type ContextRole,
   type GuardViolation,
+  type PlantedProbeResult,
 } from './lib/core-bridge.ts';
 import { installFormValidationA11y } from './lib/form-a11y.ts';
-import { BROWSER_VERIFY, LIVE_TWO_CONTEXTS } from './data/captures.ts';
+import { BROWSER_VERIFY, LIVE_TWO_CONTEXTS, MAINNET_AUDIT } from './data/captures.ts';
 
-function randomHex12(): string {
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+function initialSectionFromLocation(): PrimarySection {
+  if (typeof window !== 'undefined') {
+    if (window.location.hash.startsWith('#receipt=') || window.location.pathname.endsWith('/verify')) {
+      return 'receipt-auditor';
+    }
+  }
+  return 'privacy-pools';
 }
-
-const INITIAL_DEPOSIT_CTX: ContextProfileState = {
-  role: 'deposit',
-  clientId: BROWSER_VERIFY.V2.deposit.clientId,
-  indexedDbStore: BROWSER_VERIFY.V2.deposit.dbsAfter[0]!,
-  gateway: `${LIVE_TWO_CONTEXTS.gateways[0]!.host}:9001`,
-  exitIp: LIVE_TWO_CONTEXTS.a.exitIp,
-  rpcProvider: DEFAULT_TESTNET_PROFILE.rpcUrl,
-  relayerPolicy: 'BLOCKED (0 relayer calls in deposit context · G3)',
-  broadcastPolicy: 'Entrypoint.deposit / Keystore / Ragequit allowed via mixnet',
-};
-
-const INITIAL_SPEND_CTX: ContextProfileState = {
-  role: 'spend',
-  clientId: BROWSER_VERIFY.V2.spend.clientId,
-  indexedDbStore: BROWSER_VERIFY.V2.spend.dbsAfter[0]!,
-  gateway: `${LIVE_TWO_CONTEXTS.gateways[1]!.host}:9001`,
-  exitIp: LIVE_TWO_CONTEXTS.b.exitIp,
-  rpcProvider: DEFAULT_TESTNET_PROFILE.fallbackRpcUrls?.[0] ?? DEFAULT_TESTNET_PROFILE.rpcUrl,
-  relayerPolicy: 'ALLOWED (relayed transfer, stealth, cold withdraw, yield withdraw)',
-  broadcastPolicy: 'REFUSED (eth_sendRawTransaction & eth_fillTransaction blocked · G7)',
-};
 
 export function App() {
   const [mode, setMode] = useState<OperatingMode>('fork-evidence');
-  const [section, setSection] = useState<PrimarySection>('contexts');
+  const [section, setSection] = useState<PrimarySection>(initialSectionFromLocation);
   const [activeRole, setActiveRole] = useState<ContextRole>('deposit');
-  const [depositCtx, setDepositCtx] = useState<ContextProfileState>(INITIAL_DEPOSIT_CTX);
-  const [spendCtx, setSpendCtx] = useState<ContextProfileState>(INITIAL_SPEND_CTX);
   const [guardViolations, setGuardViolations] = useState<GuardViolation[]>([]);
-  const [switchLog, setSwitchLog] = useState<string[]>([
-    '[boot] Browser leak guard armed & sealed (allowSameOrigin: true; cross-origin fetch, XHR, WebSocket, EventSource, sendBeacon blocked)',
-    '[boot] CSP active: 0 external CDNs, 0 Google Fonts, 0 third-party scripts',
-  ]);
+  const [exportedReceipt, setExportedReceipt] = useState<PaymentReceiptV1 | null>(null);
+  const [probeResults, setProbeResults] = useState<PlantedProbeResult[] | null>(null);
 
   useEffect(() => {
     const guard = armBrowserLeakGuard((v) => {
@@ -65,33 +45,17 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    setBrowserGuardTestnetAllowlist(mode === 'bsc-testnet-live');
+  }, [mode]);
+
   const handleSwitchContext = (next: 'deposit' | 'spend') => {
-    const nextStore = next === 'deposit' ? depositCtx.indexedDbStore : spendCtx.indexedDbStore;
-    const nextExit = next === 'deposit' ? depositCtx.exitIp : spendCtx.exitIp;
     setActiveRole(next);
-    setSwitchLog((prev) => [
-      ...prev.slice(-6),
-      `[view -> ${next}] Switched inspected console profile to "${next}" (recorded store "${nextStore}", exit ${nextExit}). Real context isolation runs in separate CLI processes or a fresh page reload.`,
-    ]);
   };
 
-  const handleRotateIdentities = () => {
-    const depId = `twofold-deposit-${randomHex12()}${randomHex12()}`;
-    const spId = `twofold-spend-${randomHex12()}${randomHex12()}`;
-    setDepositCtx((prev) => ({
-      ...prev,
-      clientId: depId,
-      indexedDbStore: `wasm-client-storage-${depId}`,
-    }));
-    setSpendCtx((prev) => ({
-      ...prev,
-      clientId: spId,
-      indexedDbStore: `wasm-client-storage-${spId}`,
-    }));
-    setSwitchLog((prev) => [
-      ...prev.slice(-6),
-      `[preview-ids] Generated fresh preview clientIds (${depId.slice(0, 26)}… / ${spId.slice(0, 24)}…) in local UI state (no live IndexedDB stores touched).`,
-    ]);
+  const handleExportReceipt = (receipt: PaymentReceiptV1) => {
+    setExportedReceipt(receipt);
+    setSection('receipt-auditor');
   };
 
   const activeContextBanner = useMemo(() => {
@@ -105,16 +69,25 @@ export function App() {
         guardViolations: guardViolations.length,
       };
     }
-    const current = activeRole === 'deposit' ? depositCtx : spendCtx;
+    if (activeRole === 'deposit') {
+      return {
+        role: 'deposit' as const,
+        clientId: BROWSER_VERIFY.V2.deposit.clientId,
+        gateway: `${LIVE_TWO_CONTEXTS.gateways[0]!.host}:9001`,
+        exitIp: LIVE_TWO_CONTEXTS.a.exitIp,
+        rpcUrl: DEFAULT_TESTNET_PROFILE.rpcUrl,
+        guardViolations: guardViolations.length,
+      };
+    }
     return {
-      role: current.role,
-      clientId: current.clientId,
-      gateway: current.gateway,
-      exitIp: current.exitIp,
-      rpcUrl: current.rpcProvider,
+      role: 'spend' as const,
+      clientId: BROWSER_VERIFY.V2.spend.clientId,
+      gateway: `${LIVE_TWO_CONTEXTS.gateways[1]!.host}:9001`,
+      exitIp: LIVE_TWO_CONTEXTS.b.exitIp,
+      rpcUrl: DEFAULT_TESTNET_PROFILE.fallbackRpcUrls?.[0] ?? DEFAULT_TESTNET_PROFILE.rpcUrl,
       guardViolations: guardViolations.length,
     };
-  }, [mode, activeRole, depositCtx, spendCtx, guardViolations.length]);
+  }, [mode, activeRole, guardViolations.length]);
 
   return (
     <div className="app-shell">
@@ -137,7 +110,7 @@ export function App() {
         {mode === 'fork-evidence' && (
           <div className="mode-banner mode-banner--fork" role="note">
             <span>
-              <strong>Recorded Fork Evidence (anvil-fork-97-i1):</strong> Inspecting verified I1 captures (17 txs, 14 Groth16 proofs, 1,054 wire requests, 0 leaks) + live in-browser <code>@twofold/core</code> cryptography. Zero external network calls on load.
+              <strong>Recorded Fork Evidence (anvil-fork-97-i1):</strong> Instant inspection of verified Privacy Pools v2 captures (17 fork txs + live Chain-97 txs, 14 Groth16 proofs, 0 user-specific RPC leaks) + live in-browser <code>@twofold/core</code> cryptography. Zero external network calls on load.
             </span>
             <span className="badge badge--spend">Recorded Fork Evidence</span>
           </div>
@@ -145,63 +118,95 @@ export function App() {
         {mode === 'bsc-testnet-live' && (
           <div className="mode-banner mode-banner--testnet" role="note">
             <span>
-              <strong>BSC Testnet Mode (Chain 97):</strong> Self-operated Twofold ASP &amp; Relayer, simulated yield pool (<code>MockAavePool</code>), Quad9 DoH pinned to <code>9.9.9.9</code> inside Nym mixnet.
+              <strong>BSC Testnet Live (Chain 97):</strong> Browser live testnet mode sends direct HTTPS requests strictly to Twofold&apos;s allowlisted self-operated ASP (<code>twofold-asp.sidecoo.com</code>), Relayer (<code>twofold-relay.sidecoo.com</code>), and public Chain-97 RPC (simulated yield <code>MockAavePool</code> &amp; 1:1 <code>MockRouter</code> swaps). For mixnet-routed RPC/ASP/Relayer traffic, use <code>apps/cli</code> or <code>@twofold/core</code> over Nym.
             </span>
-            <span className="badge badge--deposit">Testnet · Self-Operated</span>
+            <span className="badge badge--deposit">Testnet · Direct Allowlisted HTTPS</span>
           </div>
         )}
         {mode === 'mainnet-readonly' && (
           <div className="mode-banner mode-banner--mainnet" role="note">
             <span>
-              <strong>BNB Mainnet Read-Only Mode (Chain 56):</strong> Observing 0xbow Privacy Pools v2 live pool &amp; 106-day empirical leak dataset through Nym mixnet. Zero keys, zero funds moved.
+              <strong>BNB Mainnet Read-Only (Chain 56):</strong> Observing 0xbow Privacy Pools v2 live pool (<code>0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed</code>, {MAINNET_AUDIT.deposits} / {MAINNET_AUDIT.withdrawals} / {MAINNET_AUDIT.ragequits} deposits/withdrawals/ragequits, {MAINNET_AUDIT.relayerSignerSharePct.toFixed(1)}% relayer share). Zero keys, zero funds moved.
             </span>
             <span className="badge badge--mainnet">Mainnet Read-Only · 0 Funds</span>
           </div>
         )}
 
-        {section === 'contexts' && (
-          <ContextConsole
+        {section === 'privacy-pools' && (
+          <PrivacyPoolsPanel
             mode={mode}
             activeRole={activeRole}
-            depositCtx={depositCtx}
-            spendCtx={spendCtx}
             onSwitchContext={handleSwitchContext}
-            onRotateIdentities={handleRotateIdentities}
-            switchLog={switchLog}
+            onExportReceipt={handleExportReceipt}
           />
         )}
 
-        {section === 'privacy-pools' && (
-          <PrivacyPoolsPanel activeRole={activeRole} onSwitchContext={handleSwitchContext} />
+        {section === 'receipt-auditor' && (
+          <ReceiptAuditorPanel
+            initialReceipt={exportedReceipt}
+            liveTestnetMode={mode === 'bsc-testnet-live'}
+          />
         )}
 
-        {section === 'routing-audit' && <RoutingAuditPanel activeRole={activeRole} />}
-
-        {section === 'visibility-evidence' && <VisibilityEvidencePanel />}
+        {section === 'visibility-evidence' && (
+          <>
+            <section className="panel" aria-labelledby="egress-probe-heading">
+              <div className="panel-header">
+                <div>
+                  <h2 id="egress-probe-heading" className="panel-title">
+                    Zero-Leak Mirror &amp; Egress Policy Self-Test
+                  </h2>
+                  <p className="panel-subtitle">
+                    Runs Twofold&apos;s live <code>EgressPolicy</code> against 5 user-specific RPC leak vectors (including <code>PoolVault.commitments(c)</code>, <code>Keystore.nullifyingKeys</code>, and SDK 1.1.0 <code>ppWETH.allowance</code>) locally in your browser.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--deposit"
+                  onClick={() => setProbeResults(runLiveEgressPolicyProbes('spend'))}
+                >
+                  Fire 5 Planted Targeted Leaks
+                </button>
+              </div>
+              {probeResults && (
+                <ul className="receipt-steps">
+                  {probeResults.map((r) => (
+                    <li
+                      key={r.id}
+                      className={`receipt-step ${r.refused ? 'receipt-step--ok' : 'receipt-step--fail'}`}
+                    >
+                      <div>
+                        <strong>{r.label}</strong>{' '}
+                        <span className="mono field-hint">({r.method} · {r.selectorOrParam})</span>
+                        <div className="field-hint">{r.message}</div>
+                      </div>
+                      <span className={`badge ${r.refused ? 'badge--deposit' : 'badge--danger'}`}>
+                        {r.refused ? 'REFUSED (EgressRefused)' : 'LEAKED'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <VisibilityEvidencePanel />
+          </>
+        )}
       </main>
 
       <footer className="app-footer">
         <div className="app-footer-inner">
           <span>
-            Twofold · Nym Mixnet + Privacy Pools v2 · Testnet / Self-Operated / Simulated Yield explicitly labelled ·{' '}
+            Twofold · Privacy Pools v2 Wallet (Private Payments, Swaps &amp; Yield) · Testnet / Self-Operated / Simulated Yield &amp; Swaps explicitly labelled ·{' '}
             <a
-              href="https://github.com/boowenchen/twofold"
+              href="https://github.com/sidecoo/twofold"
               target="_blank"
               rel="noopener noreferrer"
             >
-              github.com/boowenchen/twofold
-            </a>
-            {' · '}
-            <a
-              href="https://youtu.be/uxHpnAKH4jk"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Demo Video ↗
+              github.com/sidecoo/twofold
             </a>
           </span>
           <span className="mono">
-            EPOCH_BLOCKS=10,000 · DoH=9.9.9.9 · Zero External Assets
+            EPOCH_BLOCKS=10,000 · SHA-256 Pinned Circuits · Zero External Assets
           </span>
         </div>
       </footer>

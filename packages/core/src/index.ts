@@ -23,6 +23,7 @@ export type {
   ChainProfile,
   CoreDeploymentAddresses,
   NativeYieldConfig,
+  SwapTestnetConfig,
   BscTestnetProfileOverrides,
 } from './profiles.ts';
 
@@ -30,8 +31,16 @@ export {
   KEY_DERIVATION_TYPES,
   deriveTwofoldKeys,
   createViemWalletSigner,
+  createEip1193WalletSigner,
+  createEphemeralWalletSigner,
 } from './signer.ts';
-export type { WalletSigner, TypedDataDomain, TypedDataParams } from './signer.ts';
+export type {
+  WalletSigner,
+  TypedDataDomain,
+  TypedDataParams,
+  Eip1193ProviderLike,
+  EphemeralWalletHandle,
+} from './signer.ts';
 
 export {
   MAX_FEE_BPS,
@@ -87,6 +96,31 @@ export {
 } from './stealth.ts';
 export type { StealthTarget, StealthRelayerHandle, DiscoveredStealthPayment } from './stealth.ts';
 
+export {
+  EXTRACT_GENERIC_SWAP_PARAMS_ABI,
+  MOCK_ROUTER_ABI,
+  SELECTOR_EXTRACT_GENERIC_SWAP_PARAMS,
+  decodeMockRouterCalldata,
+  SwapLocalRpcInteractor,
+  createChain97MockSwapQuoteProvider,
+} from './swaps.ts';
+export type { DecodedMockSwapCalldata, Chain97MockSwapProviderConfig } from './swaps.ts';
+
+export {
+  RECEIPT_TYPE,
+  RECEIPT_VERSION,
+  exportPaymentReceipt,
+  verifyPaymentReceipt,
+  encodeReceiptFragment,
+  decodeReceiptFragment,
+} from './receipt.ts';
+export type {
+  PaymentReceiptV1,
+  ReceiptMirrorLookup,
+  ReceiptVerificationStep,
+  ReceiptVerificationResult,
+} from './receipt.ts';
+
 export { readMainnetOverview } from './mainnet.ts';
 export type { MainnetReadonlyOverview, MainnetOverviewOptions } from './mainnet.ts';
 
@@ -109,4 +143,5 @@ export type {
   YieldDepositResult,
   YieldWithdrawResult,
   RagequitResult,
+  WithdrawAndSwapResult,
 } from './wallet.ts';

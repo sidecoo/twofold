@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "stage:circuits": "node scripts/stage-circuits.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -24,6 +25,7 @@
     "buffer": "^6.0.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "snarkjs": "0.7.5",
     "viem": "2.45.3"
   },
   "devDependencies": {

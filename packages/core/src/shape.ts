@@ -7,7 +7,8 @@ export type SpendFlowKind =
   | 'payment-request'
   | 'withdraw'
   | 'cold-register-withdraw'
-  | 'yield-withdraw';
+  | 'yield-withdraw'
+  | 'swap';
 
 export interface SpendShapeRecord {
   readonly at: string;

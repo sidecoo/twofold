@@ -30,6 +30,27 @@ import {
   type VerifiedPaymentRequest,
 } from '@twofold/core/payment-request.ts';
 import { deriveStealthPaymentTarget } from '@twofold/core/stealth.ts';
+import {
+  SwapLocalRpcInteractor,
+  createChain97MockSwapQuoteProvider,
+  decodeMockRouterCalldata,
+  type DecodedMockSwapCalldata,
+} from '@twofold/core/swaps.ts';
+import {
+  decodeReceiptFragment,
+  encodeReceiptFragment,
+  exportPaymentReceipt,
+  verifyPaymentReceipt,
+  type PaymentReceiptV1,
+  type ReceiptVerificationResult,
+} from '@twofold/core/receipt.ts';
+import {
+  createEip1193WalletSigner,
+  createEphemeralWalletSigner,
+  deriveTwofoldKeys,
+  type EphemeralWalletHandle,
+  type WalletSigner,
+} from '@twofold/core/signer.ts';
 import type { MainnetReadonlyOverview } from '@twofold/core/mainnet.ts';
 
 import { DENIED_SELECTORS } from '@twofold/nym-transport/egress.ts';
@@ -54,13 +75,22 @@ export {
   LOCAL_YIELD_SELECTORS,
   NATIVE_ASSET_ADDRESS,
   ShapeTracker,
+  SwapLocalRpcInteractor,
   calcVettingFee,
   countDistinctLabels,
   createBscTestnetProfile,
+  createChain97MockSwapQuoteProvider,
+  createEip1193WalletSigner,
+  createEphemeralWalletSigner,
   createProfileEgressPolicy,
+  decodeMockRouterCalldata,
+  decodeReceiptFragment,
   deriveStealthPaymentTarget,
+  deriveTwofoldKeys,
+  encodeReceiptFragment,
   erc4626PreviewDeposit,
   erc4626PreviewRedeem,
+  exportPaymentReceipt,
   formatEther,
   formatShape,
   parseEther,
@@ -68,6 +98,7 @@ export {
   routerQuoteWithdraw,
   selectNotesForSpend,
   signPaymentRequest,
+  verifyPaymentReceipt,
   verifySignedPaymentRequest,
   zapQuoteBuy,
 };
@@ -75,20 +106,25 @@ export {
 export type {
   ChainProfile,
   ContextRole,
+  DecodedMockSwapCalldata,
+  EphemeralWalletHandle,
   Guard,
   GuardViolation,
   MainnetReadonlyOverview,
+  PaymentReceiptV1,
+  ReceiptVerificationResult,
   SignedPaymentRequest,
   SpendShapeRecord,
   VaultMathState,
   VerifiedPaymentRequest,
+  WalletSigner,
 };
 
 /** Default chain-97 profile wired to the live BSC Testnet deployment addresses. */
 export const DEFAULT_TESTNET_PROFILE: ChainProfile = createBscTestnetProfile({
   name: 'BNB Smart Chain Testnet (chain 97 · Live Deployment)',
-  aspUrl: 'https://asp-testnet.sidecoo.com',
-  relayerUrl: 'https://relayer-testnet.sidecoo.com',
+  aspUrl: 'https://twofold-asp.sidecoo.com',
+  relayerUrl: 'https://twofold-relay.sidecoo.com',
   deployment: {
     poolVault: LIVE_CHAIN97_DEPLOYMENT.contracts.poolVault,
     entrypoint: LIVE_CHAIN97_DEPLOYMENT.contracts.entrypoint,
@@ -109,9 +145,18 @@ export const DEFAULT_TESTNET_PROFILE: ChainProfile = createBscTestnetProfile({
     underlyingDecimals: 18,
     underlyingSymbol: 'WBNB (MockWETH9)',
   },
+  swaps: {
+    mockRouter: LIVE_CHAIN97_DEPLOYMENT.contracts.mockRouter,
+    outputToken: LIVE_CHAIN97_DEPLOYMENT.contracts.mockErc20,
+    outputSymbol: 'mUSD',
+    outputDecimals: 18,
+  },
 });
 
-/** Deterministic local demo accounts (fork test fixtures only, zero real funds). */
+/**
+ * Hardhat / Anvil well-known public test account #1 (FORK DEMO FIXTURE ONLY — NOT A SECRET, zero real funds).
+ * Used strictly for local offline EIP-712 payment-request sign/verify demonstration in Recorded Fork Evidence mode.
+ */
 const BOB_DEMO_PK = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d' as Hex;
 const BOB_DEMO_VIEWING_KEY = '0x8b4c9e21f7a304d6c85e2a1904b7d2e5f81a3c6d9e0f1a2b3c4d5e6f7a8b9c0d' as Hex;
 const BOB_DEMO_NULLIFYING_HASH = 0x4a2f7c8d9e1b3a5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2cn;
@@ -365,13 +410,41 @@ export function assertContextsDistinct(depositExitIp: string, spendExitIp: strin
   }
 }
 
+/**
+ * Generates a real Poseidon-verified sample compliance receipt for instant auditing
+ * and tamper-rejection testing in the `/verify` Receipt Auditor panel.
+ */
+export async function buildSampleComplianceReceipt(): Promise<{
+  receipt: PaymentReceiptV1;
+  mirrorCommitments: Set<bigint>;
+}> {
+  const receipt = await exportPaymentReceipt({
+    chainId: DEFAULT_TESTNET_PROFILE.chainId,
+    poolAddress: DEFAULT_TESTNET_PROFILE.deployment.poolVault,
+    tokenId: NATIVE_ASSET_ADDRESS as Address,
+    toRecipientWallet: DEMO_RECIPIENT_ACCOUNT.address as Address,
+    valueWei: parseEther('0.04'),
+    amountFormatted: '0.04 tBNB',
+    txHash: '0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635' as Hex,
+    explorerUrl:
+      'https://testnet.bscscan.com/tx/0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635',
+    memo: 'Twofold Private Payment #402 (Selective Disclosure Audit Sample)',
+    label: '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174' as Hex,
+    noteSecret: '0x99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbb01' as Hex,
+  });
+  return {
+    receipt,
+    mirrorCommitments: new Set([BigInt(receipt.note.commitment)]),
+  };
+}
+
 let activeBrowserGuard: Guard | undefined;
 let activeGuardOnViolation: ((v: GuardViolation) => void) | undefined;
 
 /**
  * Arms and immediately seals the real @twofold/nym-transport browser leak guard on main thread.
- * Uses `allowSameOrigin: true` so same-origin JS/WASM chunks load cleanly while blocking all
- * cross-origin clearnet traffic (RT-03).
+ * Uses `allowSameOrigin: true` + `allowSameOriginWorker: true` so same-origin JS/WASM chunks
+ * and the dedicated Groth16 Web Worker load cleanly while blocking all cross-origin clearnet traffic.
  */
 export function armBrowserLeakGuard(onViolation: (v: GuardViolation) => void): Guard {
   activeGuardOnViolation = onViolation;
@@ -379,11 +452,41 @@ export function armBrowserLeakGuard(onViolation: (v: GuardViolation) => void): G
     setupHosts: ['validator.nymtech.net'],
     tunnelPorts: [9001],
     allowSameOrigin: true,
+    allowSameOriginWorker: true,
     onViolation,
   });
   guard.seal();
   activeBrowserGuard = guard;
   return guard;
+}
+
+/**
+ * Configures browser guard for explicit user-opted BSC Testnet live mode (allowing ONLY
+ * Twofold's self-operated ASP/Relayer and pinned BSC Testnet RPCs, still blocking all CDNs/trackers).
+ */
+export function setBrowserGuardTestnetAllowlist(enabled: boolean): void {
+  if (!activeBrowserGuard) return;
+  activeBrowserGuard.uninstall();
+  const setupHosts = enabled
+    ? [
+        'validator.nymtech.net',
+        'twofold-asp.sidecoo.com',
+        'twofold-relay.sidecoo.com',
+        'bsc-testnet-rpc.publicnode.com',
+        '97.rpc.thirdweb.com',
+      ]
+    : ['validator.nymtech.net'];
+  const guard = installBrowserGuard({
+    setupHosts,
+    tunnelPorts: [9001],
+    allowSameOrigin: true,
+    allowSameOriginWorker: true,
+    onViolation: activeGuardOnViolation,
+  });
+  if (!enabled) {
+    guard.seal();
+  }
+  activeBrowserGuard = guard;
 }
 
 /** Live read-only Nym probe against 0xbow's BNB Smart Chain mainnet pool (chain 56).

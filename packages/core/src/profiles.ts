@@ -27,6 +27,13 @@ export interface NativeYieldConfig {
   underlyingSymbol?: string;
 }
 
+export interface SwapTestnetConfig {
+  mockRouter: Address;
+  outputToken: Address;
+  outputSymbol?: string;
+  outputDecimals?: number;
+}
+
 export interface ChainProfile {
   readonly id: ChainProfileId;
   readonly chainId: number;
@@ -41,6 +48,7 @@ export interface ChainProfile {
   readonly deploymentBlock: bigint;
   readonly epochBlocks: bigint;
   readonly yieldNative?: NativeYieldConfig;
+  readonly swaps?: SwapTestnetConfig;
   readonly announcerAddress: Address;
 }
 
@@ -80,6 +88,7 @@ export interface BscTestnetProfileOverrides {
   deploymentBlock: bigint | number;
   epochBlocks?: bigint;
   yieldNative?: NativeYieldConfig;
+  swaps?: SwapTestnetConfig;
   name?: string;
 }
 
@@ -101,6 +110,7 @@ export function createBscTestnetProfile(cfg: BscTestnetProfileOverrides): ChainP
     deploymentBlock: BigInt(cfg.deploymentBlock),
     epochBlocks: cfg.epochBlocks ?? EPOCH_BLOCKS,
     yieldNative: cfg.yieldNative,
+    swaps: cfg.swaps,
     announcerAddress: cfg.deployment.announcer ?? (CANONICAL_ANNOUNCER_ADDRESS as Address),
   };
 }

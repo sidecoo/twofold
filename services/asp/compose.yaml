@@ -5,6 +5,7 @@
 # Needed next to this file before `docker compose up`:
 #   secrets/asp.key       ASP x25519 private key (ASP_PRIVATE_KEY=0x...), mode 600
 #   secrets/postman.key   postman EVM private key (POSTMAN_PRIVATE_KEY=0x...), mode 600
+#   secrets/faucet.key    separate testnet faucet EVM key (when FAUCET_ENABLED=1), mode 600
 #   secrets/relayer.key   relayer signer key (SIGNER_PRIVATE_KEY_EVM_97=0x...), mode 600
 #   config/deployment.json         public deployment record (infra/chain97/deployments/<network>.json)
 #   config/relayer.config.json     rendered with infra/chain97/gen-relayer-config.mjs
@@ -26,9 +27,16 @@ services:
       POSTMAN_KEY_FILE: /run/secrets/postman_key
       DENYLIST_FILE: /config/denylist.json
       BATCH_MODE: ${BATCH_MODE:-scheduled}
+      BATCH_UTC_HOURS: ${BATCH_UTC_HOURS:-0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23}
+      DEMO_INTERVAL_SECONDS: ${DEMO_INTERVAL_SECONDS:-120}
       EPOCH_BLOCKS: ${EPOCH_BLOCKS:-10000}
       INDEX_CONFIRMATIONS: ${INDEX_CONFIRMATIONS:-15}
+      LOGS_CHUNK: ${LOGS_CHUNK:-1000}
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      FAUCET_ENABLED: ${FAUCET_ENABLED:-0}
+      FAUCET_KEY_FILE: ${FAUCET_KEY_FILE:-/run/secrets/faucet_key}
+      FAUCET_DRIP_WEI: ${FAUCET_DRIP_WEI:-2000000000000000}
+      FAUCET_DAILY_MAX_WEI: ${FAUCET_DAILY_MAX_WEI:-6000000000000000}
     volumes:
       - asp-data:/data
       - ./config:/config:ro

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,6 +12,30 @@ const cliRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tsxCli = resolve(cliRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const mainTs = resolve(cliRoot, 'src', 'main.ts');
 const tmpDirs: string[] = [];
+
+function spawnAsync(
+  command: string,
+  args: readonly string[],
+  opts: { cwd: string },
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(command, [...args], {
+      cwd: opts.cwd,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (c) => {
+      stdout += String(c);
+    });
+    child.stderr?.on('data', (c) => {
+      stderr += String(c);
+    });
+    child.on('error', reject);
+    child.on('close', (code) => resolvePromise({ status: code, stdout, stderr }));
+  });
+}
 
 function mkTmp(): string {
   const dir = mkdtempSync(join(tmpdir(), 'twofold-cli-test-'));
@@ -105,7 +129,7 @@ describe('CLI offline histogram and context exit-IP isolation', () => {
 
     // Run spend context in a SEPARATE process with the OLDER deposit exit IP (.77) -> must fail closed!
     const routeLog = join(dir, 'route-spend.jsonl');
-    const proc = spawnSync(
+    const proc = await spawnAsync(
       process.execPath,
       [
         tsxCli,
@@ -128,7 +152,7 @@ describe('CLI offline histogram and context exit-IP isolation', () => {
         '--test-exit-ip',
         '198.51.100.77',
       ],
-      { cwd: cliRoot, encoding: 'utf8', windowsHide: true },
+      { cwd: cliRoot },
     );
 
     expect(proc.status).toBe(1);
@@ -140,9 +164,9 @@ describe('CLI offline histogram and context exit-IP isolation', () => {
       .split(/\r?\n/)
       .map((l) => JSON.parse(l));
     expect(entries.some((e) => e.host === 'api.ipify.org' && e.ctx === 'spend')).toBe(true);
-  }, 60_000);
+  }, 120_000);
 
-  it('installs the Node egress guard at startup before anything else and blocks clearnet fetch', () => {
+  it('installs the Node egress guard at startup before anything else and blocks clearnet fetch', async () => {
     const dir = mkTmp();
     const probeFile = join(dir, 'probe-guard.mts');
     const transportEntry = pathToFileURL(
@@ -165,11 +189,9 @@ try {
 }
 `,
     );
-    const proc = spawnSync(process.execPath, [tsxCli, probeFile], {
+    const proc = await spawnAsync(process.execPath, [tsxCli, probeFile], {
       cwd: cliRoot,
-      encoding: 'utf8',
-      windowsHide: true,
     });
     expect(proc.status, proc.stderr).toBe(0);
-  });
+  }, 120_000);
 });

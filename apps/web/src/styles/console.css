@@ -936,6 +936,163 @@ pre,
   white-space: nowrap;
 }
 
+.mt-sm {
+  margin-top: 0.85rem;
+}
+
+.mb-sm {
+  margin-bottom: 0.85rem;
+}
+
+.my-sm {
+  margin-block: 0.85rem;
+}
+
+/* Native <progress> — Modern Web Guidance compliant (un-grouped vendor pseudo-elements) */
+.proving-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--ctx-deposit-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+}
+
+.proving-bar {
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border: 0 solid;
+  border-radius: 999px;
+  overflow: clip;
+  background-color: var(--bg-elevated);
+}
+
+.proving-bar::-webkit-progress-bar {
+  background-color: var(--bg-elevated);
+}
+
+.proving-bar::-webkit-progress-value {
+  background-color: var(--ctx-deposit);
+  border-radius: 999px;
+}
+
+.proving-bar::-moz-progress-bar {
+  background-color: var(--ctx-deposit);
+  border-radius: 999px;
+}
+
+/* Public vs Shielded Dual Balance Bar */
+.wallet-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+}
+
+.wallet-strip-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.wallet-strip-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+}
+
+.wallet-strip-val {
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--fg-primary);
+}
+
+/* Defensive Privacy Warning Box */
+.warning-box {
+  border: 1px solid var(--danger-border);
+  background: var(--danger-soft);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+}
+
+.warning-box strong {
+  color: var(--danger-ink);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  cursor: pointer;
+  font-size: 0.83rem;
+}
+
+.checkbox-row input[type='checkbox'] {
+  margin-top: 0.2rem;
+  flex: none;
+}
+
+/* Quote Countdown Pill */
+.quote-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ctx-spend-border);
+  background: var(--ctx-spend-soft);
+  color: var(--ctx-spend-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.quote-timer--expired {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* Receipt Auditor Step List */
+.receipt-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.receipt-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  font-size: 0.84rem;
+}
+
+.receipt-step--ok {
+  border-color: var(--ctx-deposit-border);
+}
+
+.receipt-step--fail {
+  border-color: var(--danger-border);
+}
+
 /* Footer */
 .app-footer {
   border-top: 1px solid var(--border);
@@ -956,7 +1113,8 @@ pre,
 
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
-  .grid-4 {
+  .grid-4,
+  .wallet-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .grid-3,
@@ -973,7 +1131,8 @@ pre,
   .app-footer {
     padding-inline: 1rem;
   }
-  .grid-4 {
+  .grid-4,
+  .wallet-strip {
     grid-template-columns: minmax(0, 1fr);
   }
   .evidence-item {

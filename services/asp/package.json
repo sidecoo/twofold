@@ -7,7 +7,9 @@
   "license": "MIT",
   "engines": { "node": ">=24" },
   "scripts": {
-    "start": "tsx src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

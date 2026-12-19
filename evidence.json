@@ -341,5 +341,103 @@
     "ref": "0x0b58d10e0f6000f43633805607cf7209920ce664728ddac572d691fdb5316843",
     "what": "Live BSC Testnet Smoke 3: Publish ASP association-set root 0x0ca90651...5f74e4 via ASPRegistry.updateASPRoot (block 149,225,832, 102,188 gas)",
     "at": "2026-12-18T16:30:42Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x28271d90a27a06f306d430d7026204540caab11db86e04cd39ffef284ce3b7ad",
+    "what": "Live BSC Testnet v2: AccessRouter.grantRole(POSTMAN_ROLE) to independent Oracle postman 0x29Ff2FCc35168871995A8D09E4a01Bb1746A48c4 (block 149,375,831)",
+    "at": "2026-12-19T11:17:45Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xc8140db7c242219e5516a09fed399a3c6fbbb8655951630dc706879ece6efb9e",
+    "what": "Live BSC Testnet v2: Self-operated ASP Faucet (POST twofold-asp.sidecoo.com/faucet) dripped 0.002 tBNB to ephemeral browser test wallet (block 149,379,004, 21,000 gas)",
+    "at": "2026-12-19T11:41:20Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xca14416438a7c01ac8773fe362e46848470bd31709c0ed62e97b5f1a71612956",
+    "what": "Live BSC Testnet v2 E2E: Alice Keystore.setAuthPolicy (block 149,380,358, 226,056 gas)",
+    "at": "2026-12-19T11:51:20Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x98d2083de542e2b9549207406bbd6c7d567b5f5a0836b929ddfe75ab12137483",
+    "what": "Live BSC Testnet v2 E2E: Alice Keystore.setViewingKey (block 149,380,362, 50,693 gas)",
+    "at": "2026-12-19T11:51:26Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x61e9f567abee2465e0c584e9375d4adea9ecf46eaae227972f4241bbc0586eb9",
+    "what": "Live BSC Testnet v2 E2E: Alice native deposit 0.005 tBNB with real Groth16 proof (block 149,380,376, 519,872 gas)",
+    "at": "2026-12-19T11:51:45Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xb93ed72211dfe2f4636992b47abb5de7e033864672de58e3061dca7f9092b7ba",
+    "what": "Live BSC Testnet v2 E2E: Alice simulated yield deposit 0.003 tBNB -> 0.002999996999999998 ppWETH via PPRouter with 0 amount RPC leaks (block 149,380,393, 733,416 gas)",
+    "at": "2026-12-19T11:52:10Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x616afe9ee346ec99c28514f4232cfc7db131d4e2ce7c5d6fa64d921337739d54",
+    "what": "Live BSC Testnet v2 E2E: Bob Keystore.setAuthPolicy (block 149,380,425, 214,131 gas)",
+    "at": "2026-12-19T11:52:45Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x6d4070e3458da77ec1d8b7a313ee46109fef3537e078c01dd4620cdebd7a37d6",
+    "what": "Live BSC Testnet v2 E2E: Bob Keystore.setViewingKey (block 149,380,480, 50,693 gas)",
+    "at": "2026-12-19T11:53:20Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x3c62f7127278293d8b1d70f7e14805922c81b13409d4d87c77dbd9aa5a419909",
+    "what": "Live BSC Testnet v2 E2E: Independent Oracle ASP postman published Batch #1 root (2 approved leaves, R1-R3, block 149,380,656, 85,208 gas)",
+    "at": "2026-12-19T11:54:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x9291591f73bb22a54b1e4088aa21fc64876e997299a8861399d563b8378f8263",
+    "what": "Live BSC Testnet v2 E2E: Relayed Private Transfer Alice -> Bob 0.0015 tBNB via twofold-relay.sidecoo.com (shape 1x2, Compliance Receipt verified 4/4 with 0 targeted RPC calls, block 149,380,908, 775,523 gas)",
+    "at": "2026-12-19T11:55:35Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x9db7b8b2e647693fef8e8877f7025c4aae27886980d836b7335683a5ab1379a9",
+    "what": "Live BSC Testnet v2 E2E: Private Swap #1 (RelaySwaps.execute) native tBNB -> 0.000799 mUSD to fresh 0x90C6...0294 via SwapLocalRpcInteractor (0 upstream swap calldata RPC leaks, block 149,381,215, 755,400 gas)",
+    "at": "2026-12-19T11:58:02Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x7334024ac8356a3f0ec8389e385f16f73433b297ee14da8576d8c0caa9be7ab4",
+    "what": "Live BSC Testnet v2 E2E: Private Swap #2 (RelaySwaps.executeUnwrapped) ppWETH yield unwrap -> 0.001229 mUSD to fresh 0xe40e...1D76 via SwapLocalRpcInteractor (0 upstream swap calldata RPC leaks, block 149,381,262, 936,576 gas)",
+    "at": "2026-12-19T11:58:31Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x4fbfacadc1aee33ac0a05264aa8209be188fc714cfbf54b2c9e6d63b45626a79",
+    "what": "Live BSC Testnet v2 E2E: ERC-5564 atomic stealth payment (relay-and-announce) 0.0005 tBNB to one-time stealth 0x66f14e...9e50 (block 149,381,302, 720,566 gas)",
+    "at": "2026-12-19T11:58:55Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x9671d0ce0ca7d1748093c1b5ae635ce41b7b7f158806bcd33148dac1ebd9787a",
+    "what": "Live BSC Testnet v2 E2E: Bob relayed withdrawal 0.001 tBNB to fresh 0x4b9D...363 via twofold-relay.sidecoo.com (Bob EOA nonce unchanged 2 -> 2, 0 gas spent by Bob, block 149,381,352, 708,798 gas)",
+    "at": "2026-12-19T11:59:19Z"
   }
 ]

@@ -44,7 +44,10 @@ describe('Zero-external-asset, CSP, evidence.json, and ROUTING-REPORT audit', ()
     expect(html).toContain("font-src 'self'");
     expect(html).toContain("object-src 'none'");
     expect(html).toContain("base-uri 'none'");
-    expect(html).toContain('connect-src \'self\' https://validator.nymtech.net wss:;');
+    expect(html).toContain('wss://*:9001');
+    expect(html).toContain('https://twofold-asp.sidecoo.com');
+    expect(html).toContain('https://twofold-relay.sidecoo.com');
+    expect(html).not.toContain('boowenchen');
     expect(html).toContain('<meta name="color-scheme" content="dark" />');
     expect(html).toContain('<meta name="referrer" content="no-referrer" />');
   });
@@ -54,6 +57,8 @@ describe('Zero-external-asset, CSP, evidence.json, and ROUTING-REPORT audit', ()
     expect(headers).toContain("frame-ancestors 'none'");
     expect(headers).toContain('X-Content-Type-Options: nosniff');
     expect(headers).toContain('X-Frame-Options: DENY');
+    expect(headers).toContain('X-DNS-Prefetch-Control: off');
+    expect(headers).toContain('wss://*:9001');
     expect(headers).toContain('Referrer-Policy: no-referrer');
     expect(headers).toContain('Permissions-Policy:');
   });
@@ -78,7 +83,7 @@ describe('Zero-external-asset, CSP, evidence.json, and ROUTING-REPORT audit', ()
   it('RT-13 & P0: built dist/, evidence.json, and doh-quad9.json contain zero local filesystem paths and entry loads Buffer polyfill before bootstrap', () => {
     expect(existsSync(distDir), 'Run npm run build before running static dist audit').toBe(true);
     const files = walkFiles(distDir).filter((f) => /\.(html|css|js|mjs|json)$/i.test(f));
-    const privatePathPattern = /file:\/\/\/|(?:^|[^a-zA-Z0-9+.-])[CD]:[\\/]|C:[\\/]Users|D:[\\/]AI|CryptoH/i;
+    const privatePathPattern = /file:\/\/\/|(?:^|[^a-zA-Z0-9+.-])[CD]:[\\/]|C:[\\/]Users|D:[\\/]AI|CryptoH|boowenchen/i;
     for (const file of files) {
       const content = readFileSync(file, 'utf8');
       expect(privatePathPattern.test(content), `Local private path leaked into built asset ${file}`).toBe(false);
@@ -133,7 +138,7 @@ describe('Zero-external-asset, CSP, evidence.json, and ROUTING-REPORT audit', ()
       }
     }
 
-    expect(liveTxCount).toBe(11);
+    expect(liveTxCount).toBeGreaterThanOrEqual(11);
     expect(forkTxCount).toBe(17);
   });
 

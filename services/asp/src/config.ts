@@ -49,6 +49,13 @@ export interface Config {
     adminWaitMs: number;
     trustProxy: boolean;
     trustedProxyCidrs: string[];
+    faucetEnabled: boolean;
+    faucetKeyFile?: string;
+    faucetDripWei: bigint;
+    faucetDailyMaxWei: bigint;
+    faucetCooldownMs: number;
+    globalRateBurst: number;
+    globalRatePerSec: number;
 }
 
 const DEFAULT_TRUSTED_PROXY_CIDRS = ["127.0.0.0/8", "::1/128", "172.16.0.0/12", "10.0.0.0/8", "192.168.0.0/16"];
@@ -74,6 +81,13 @@ function int(name: string, fallback: number, env: NodeJS.ProcessEnv): number {
     const value = Number(raw);
     if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
     return value;
+}
+
+function bigIntEnv(name: string, fallback: bigint, env: NodeJS.ProcessEnv): bigint {
+    const raw = env[name];
+    if (raw === undefined || raw === "") return fallback;
+    if (!/^\d+$/.test(raw.trim())) throw new Error(`${name} must be a non-negative integer wei string`);
+    return BigInt(raw.trim());
 }
 
 /** Reads a deployment record in the shape `infra/chain97/record-deployment.mjs` writes. */
@@ -129,14 +143,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         ? env.TRUSTED_PROXY_CIDRS.split(",").map((s) => s.trim()).filter(Boolean)
         : [...DEFAULT_TRUSTED_PROXY_CIDRS];
 
+    const deployment = loadDeployment(deploymentFile);
+    const isFork = network.startsWith("anvil");
+    const faucetEnabled = env.FAUCET_ENABLED === "1";
+    const faucetKeyFile = env.FAUCET_KEY_FILE?.trim() || undefined;
+    if (faucetEnabled) {
+        if (deployment.chainId !== 97 && !isFork) {
+            throw new Error(`FAUCET_ENABLED=1 is allowed only on BSC testnet (chain 97) or local fork (got chain ${deployment.chainId})`);
+        }
+        if (!faucetKeyFile) {
+            throw new Error("FAUCET_ENABLED=1 requires FAUCET_KEY_FILE");
+        }
+    }
+
     return {
         network,
-        isFork: network.startsWith("anvil"),
+        isFork,
         rpcUrl: env.RPC_URL ?? "http://127.0.0.1:8545",
         host,
         port: int("ASP_PORT", 8702, env),
         dataDir: isAbsolute(dataDirRaw) ? dataDirRaw : resolve(process.cwd(), dataDirRaw),
-        deployment: loadDeployment(deploymentFile),
+        deployment,
         aspKeyFile,
         postmanKeyFile,
         epochBlocks,
@@ -153,6 +180,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         adminWaitMs: int("ADMIN_WAIT_MS", 180_000, env),
         trustProxy: env.TRUST_PROXY === "1",
         trustedProxyCidrs,
+        faucetEnabled,
+        faucetKeyFile,
+        faucetDripWei: bigIntEnv("FAUCET_DRIP_WEI", 5_000_000_000_000_000n, env),
+        faucetDailyMaxWei: bigIntEnv("FAUCET_DAILY_MAX_WEI", 50_000_000_000_000_000n, env),
+        faucetCooldownMs: int("FAUCET_COOLDOWN_MS", 600_000, env),
+        globalRateBurst: int("GLOBAL_RATE_BURST", 120, env),
+        globalRatePerSec: int("GLOBAL_RATE_PER_SEC", 20, env),
     };
 }
 

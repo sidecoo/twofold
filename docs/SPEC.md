@@ -265,7 +265,7 @@ Twofold uses the upstream relayer configuration for chain 97 (native BNB, `quote
 
 ### 10.3 Hosting
 
-Oracle host (`oci-services`), docker compose, memory limits relayer 400 MB + ASP 200 MB (600 MB combined budget). Public HTTPS hostnames are routed through Cloudflare Pages / edge reverse proxy. Development may use a temporary tunnel; evidence runs only on the final hosts.
+Oracle host, docker compose, memory limits relayer 400 MB + ASP 200 MB (600 MB combined budget). Public HTTPS hostnames are routed through Cloudflare Pages / edge reverse proxy. Development may use a temporary tunnel; evidence runs only on the final hosts.
 
 ---
 

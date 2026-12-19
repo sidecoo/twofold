@@ -5,6 +5,8 @@
     { "host": "api.ipify.org", "purpose": "exit-IP echo through the tunnel", "flow": "context check" },
     { "host": "bsc-testnet-rpc.publicnode.com", "purpose": "BSC testnet RPC (primary)", "flow": "F1 F2 F3" },
     { "host": "97.rpc.thirdweb.com", "purpose": "BSC testnet RPC (fallback)", "flow": "F1 F3" },
+    { "host": "twofold-asp.sidecoo.com", "purpose": "Twofold self-operated ASP on BSC testnet (chain 97)", "flow": "F2 F3" },
+    { "host": "twofold-relay.sidecoo.com", "purpose": "Twofold self-operated relayer on BSC testnet (chain 97)", "flow": "F3" },
     { "host": "opbnb-testnet-rpc.bnbchain.org", "purpose": "opBNB testnet RPC", "flow": "provider" },
     { "host": "bsc-rpc.publicnode.com", "purpose": "BSC mainnet RPC, read-only", "flow": "F12" },
     { "host": "api-v2.0xbow.io", "purpose": "0xbow ASP, BSC mainnet read-only", "flow": "F12" },

@@ -50,7 +50,7 @@ describe('P0 browser Buffer polyfill and RT-03 browser guard / UI honesty', () =
     act(() => {
       reactRoot!.render(<App />);
     });
-    expect(rootEl.textContent).toContain('Dual-Context Network Isolation');
+    expect(rootEl.textContent).toContain('Privacy Pools v2 Wallet — Private Payments, Swaps & Yield');
 
     // Exercise SDK + EIP-712 + EgressPolicy crypto paths with browser Buffer polyfill active.
     const signed = await createDemoSignedPaymentRequest({
@@ -83,15 +83,8 @@ describe('P0 browser Buffer polyfill and RT-03 browser guard / UI honesty', () =
     act(() => {
       reactRoot!.render(<App />);
     });
-    const switchSpendBtn = Array.from(rootEl.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Switch to Spend Context'),
-    );
-    expect(switchSpendBtn).toBeTruthy();
-    act(() => {
-      switchSpendBtn!.click();
-    });
     expect(rootEl.textContent).not.toContain('Tore down tunnel');
     expect(rootEl.textContent).not.toContain('wiped IndexedDB');
-    expect(rootEl.textContent).toContain('Switched inspected console profile to "spend"');
+    expect(rootEl.textContent).toContain('Recorded Fork Evidence');
   });
 });
