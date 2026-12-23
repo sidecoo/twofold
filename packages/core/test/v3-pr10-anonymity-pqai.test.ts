@@ -1,0 +1,254 @@
+import { NATIVE_ASSET_ADDRESS, NoteStatus, type Address, type Hex, type Note } from '@0xbow/privacy-pools-v2-sdk';
+import { describe, expect, it } from 'vitest';
+import {
+  BOUND_PAYOUT_ROUTING_LENGTH,
+  EIP1967_IMPLEMENTATION_SLOT,
+  ETHBEAT_COMPARISON_ROWS,
+  MAX_RELAY_BATCH,
+  OXBOW_BSC_MAINNET_PROXIES,
+  PAYOUT_ROUTING_LENGTH,
+  PR10_ERROR_SELECTORS,
+  PR10_ERROR_SIGNATURES,
+  WRONG_EPHEMERAL_PUBKEY,
+  checkMainnetPqaiProxies,
+  checkPr10RelayCall,
+  computeAnnouncementHash,
+  computeEffectiveAnonymitySet,
+  decodePayoutData,
+  encodeBoundPayoutData,
+  encodePlainPayoutData,
+  evaluateSpendPrivacyAdvisory,
+  getBaselinePqaiWatchReport,
+  hexByteLength,
+  parseEip1967Implementation,
+  planBatchWithdrawal,
+  simulateIntL06aAttack,
+  type BoundAnnouncement,
+  type PayoutRouting,
+} from '../src/index.ts';
+
+describe('0xbow PR #10 (INTL-06(a)) ERC-5564 Proof-Context Announcement Binding', () => {
+  const payout: PayoutRouting = {
+    recipient: '0xF236126F35184De906A7Cdeb00432a682F8352F4',
+    feeRecipient: '0x9e2f1B234953F46c6091636290E9035618EA3C07',
+    feeAmount: 80_800_000_000_000n,
+    nativeGas: 0n,
+  };
+
+  const announcement: BoundAnnouncement = {
+    schemeId: 1n,
+    stealthAddress: '0xF236126F35184De906A7Cdeb00432a682F8352F4',
+    ephemeralPubKey: '0x0379cc9a6af9d816bc02cdad69aea1eb9f55b43e5fa0331e86f99c3698442d555d',
+    metadata: '0xc1',
+  };
+
+  it('encodes 128-byte plain and 160-byte PR #10 bound payout data cleanly', () => {
+    const plain = encodePlainPayoutData(payout);
+    expect(hexByteLength(plain)).toBe(PAYOUT_ROUTING_LENGTH);
+    const decodedPlain = decodePayoutData(plain);
+    expect(decodedPlain.mode).toBe('plain');
+    expect(decodedPlain.payout.recipient.toLowerCase()).toBe(payout.recipient.toLowerCase());
+    expect(decodedPlain.announcementHash).toBeUndefined();
+
+    const bound = encodeBoundPayoutData(payout, announcement);
+    expect(hexByteLength(bound.data)).toBe(BOUND_PAYOUT_ROUTING_LENGTH);
+    expect(bound.announcementHash).toBe(computeAnnouncementHash(announcement));
+
+    const decodedBound = decodePayoutData(bound.data);
+    expect(decodedBound.mode).toBe('bound');
+    expect(decodedBound.announcementHash).toBe(bound.announcementHash);
+  });
+
+  it('rejects malformed payout lengths with PrivacyPoolRelay_AnnouncementRequired', () => {
+    const bad = `${encodePlainPayoutData(payout)}deadbeef` as Hex;
+    expect(() => decodePayoutData(bad)).toThrow(PR10_ERROR_SIGNATURES.announcementRequired);
+    const res = checkPr10RelayCall({
+      fn: 'relayAndAnnounce',
+      proofData: bad,
+      announcement,
+    });
+    expect(res.accepted).toBe(false);
+    expect(res.errorSelector).toBe(PR10_ERROR_SELECTORS.announcementRequired);
+  });
+
+  it('accepts honest bound relayAndAnnounce and rejects every INTL-06(a) tamper vector', () => {
+    const honest = simulateIntL06aAttack('honest');
+    expect(honest.upstreamOutcome.accepted).toBe(true);
+    expect(honest.twofoldPr10Outcome.accepted).toBe(true);
+    expect(honest.twofoldPr10Outcome.fundsLocked).toBe(false);
+
+    // 1. Swapped ephemeralPubKey
+    const swapKey = simulateIntL06aAttack('swap-ephemeral-key');
+    expect(swapKey.upstreamOutcome.accepted).toBe(true);
+    expect(swapKey.upstreamOutcome.fundsLocked).toBe(true);
+    expect(swapKey.twofoldPr10Outcome.accepted).toBe(false);
+    expect(swapKey.twofoldPr10Outcome.errorSignature).toBe(PR10_ERROR_SIGNATURES.announcementNotBound);
+    expect(swapKey.twofoldPr10Outcome.nullifierSpent).toBe(false);
+
+    // 2. Corrupted metadata / view tag
+    const swapMeta = simulateIntL06aAttack('swap-metadata');
+    expect(swapMeta.upstreamOutcome.fundsLocked).toBe(true);
+    expect(swapMeta.twofoldPr10Outcome.accepted).toBe(false);
+    expect(swapMeta.twofoldPr10Outcome.errorSignature).toBe(PR10_ERROR_SIGNATURES.announcementNotBound);
+
+    // 3. Altered schemeId
+    const swapScheme = simulateIntL06aAttack('swap-scheme');
+    expect(swapScheme.upstreamOutcome.fundsLocked).toBe(true);
+    expect(swapScheme.twofoldPr10Outcome.accepted).toBe(false);
+    expect(swapScheme.twofoldPr10Outcome.errorSignature).toBe(PR10_ERROR_SIGNATURES.announcementNotBound);
+
+    // 4. Skip announcement through plain relay()
+    const skip = simulateIntL06aAttack('skip-announcement');
+    expect(skip.upstreamOutcome.accepted).toBe(true);
+    expect(skip.upstreamOutcome.fundsLocked).toBe(true);
+    expect(skip.twofoldPr10Outcome.accepted).toBe(false);
+    expect(skip.twofoldPr10Outcome.errorSignature).toBe(PR10_ERROR_SIGNATURES.announcementRequired);
+
+    // 5. Strip 32-byte commitment from TransactParams.data
+    const strip = simulateIntL06aAttack('strip-commitment');
+    expect(strip.twofoldPr10Outcome.accepted).toBe(false);
+    expect(strip.twofoldPr10Outcome.errorSignature).toBe(PR10_ERROR_SIGNATURES.proofContextMismatch);
+  });
+
+  it('rejects bound payout data on registerAndRelay and relayBatch as well', () => {
+    const { data } = encodeBoundPayoutData(payout, announcement);
+    for (const fn of ['relay', 'registerAndRelay', 'relayBatch'] as const) {
+      const out = checkPr10RelayCall({ fn, proofData: data });
+      expect(out.accepted).toBe(false);
+      expect(out.errorSignature).toBe(PR10_ERROR_SIGNATURES.announcementRequired);
+    }
+    const swapped = { ...announcement, ephemeralPubKey: WRONG_EPHEMERAL_PUBKEY };
+    const outAnn = checkPr10RelayCall({ fn: 'relayAndAnnounce', proofData: data, announcement: swapped });
+    expect(outAnn.accepted).toBe(false);
+    expect(outAnn.errorSignature).toBe(PR10_ERROR_SIGNATURES.announcementNotBound);
+  });
+});
+
+describe('SDK 1.2.0 / PrivacyPoolRelay MAX_BATCH = 10 Withdrawal Batch Planner', () => {
+  const makeNote = (i: number, valueWei: bigint, label: Hex): Note =>
+    ({
+      commitment: `0x${i.toString(16).padStart(64, '0')}` as Hex,
+      label,
+      value: valueWei.toString(),
+      tokenId: NATIVE_ASSET_ADDRESS as Address,
+      status: NoteStatus.ACTIVE,
+    }) as unknown as Note;
+
+  it('packs 24 notes into 12 proofs split across 2 sequential relayBatch waves (10 + 2 <= MAX_BATCH)', () => {
+    const labelA = `0x${'aa'.repeat(32)}` as Hex;
+    const notes = Array.from({ length: 24 }, (_, i) => makeNote(i + 1, 10_000_000_000_000_000n, labelA));
+    const plan = planBatchWithdrawal({
+      notes,
+      tokenId: NATIVE_ASSET_ADDRESS as Address,
+      targetAmountWei: 240_000_000_000_000_000n,
+      maxInputsPerProof: 2,
+    });
+
+    expect(plan.maxBatchSize).toBe(MAX_RELAY_BATCH);
+    expect(plan.totalProofs).toBe(12);
+    expect(plan.waves.length).toBe(2);
+    expect(plan.waves[0]!.slices.length).toBe(10);
+    expect(plan.waves[0]!.usesRelayBatch).toBe(true);
+    expect(plan.waves[1]!.slices.length).toBe(2);
+    expect(plan.distinctLabels).toBe(1);
+    expect(plan.warnings.some((w) => w.includes('MAX_BATCH'))).toBe(true);
+    expect(plan.estimatedSingleTxGasSavedPct).toBeGreaterThan(0);
+  });
+
+  it('prefers single-label coverage over multi-label mixing', () => {
+    const labelA = `0x${'11'.repeat(32)}` as Hex;
+    const labelB = `0x${'22'.repeat(32)}` as Hex;
+    const notes = [
+      makeNote(1, 50_000_000_000_000_000n, labelA),
+      makeNote(2, 50_000_000_000_000_000n, labelA),
+      makeNote(3, 60_000_000_000_000_000n, labelB),
+    ];
+    const plan = planBatchWithdrawal({
+      notes,
+      tokenId: NATIVE_ASSET_ADDRESS as Address,
+      targetAmountWei: 80_000_000_000_000_000n,
+      maxInputsPerProof: 2,
+    });
+    expect(plan.distinctLabels).toBe(1);
+    expect(plan.totalSelectedNotes).toBe(2);
+    expect(plan.waves.length).toBe(1);
+  });
+});
+
+describe('Zero-Extra-RPC Effective Anonymity Monitor (Tutela / arXiv:2510.09433)', () => {
+  it('computes k_nom vs k_eff deducting single-deposit batches, FIFO short-window, exact amount, and ragequits', () => {
+    const bnb = NATIVE_ASSET_ADDRESS;
+    const deposits = [
+      // Batch 1 (4 clustered deposits within 120s, standard 0.1 BNB)
+      { commitment: 1n, asset: bnb, value: 100_000_000_000_000_000n, timestamp: 1_000n, blockNumber: 100n },
+      { commitment: 2n, asset: bnb, value: 100_000_000_000_000_000n, timestamp: 1_060n, blockNumber: 120n },
+      { commitment: 3n, asset: bnb, value: 100_000_000_000_000_000n, timestamp: 1_120n, blockNumber: 140n },
+      { commitment: 4n, asset: bnb, value: 100_000_000_000_000_000n, timestamp: 1_180n, blockNumber: 160n },
+      // Isolated single-deposit batch with unique amount + immediate FIFO withdrawal
+      { commitment: 5n, asset: bnb, value: 137_420_000_000_000_000n, timestamp: 5_000n, blockNumber: 500n },
+      // Ragequit deposit
+      { commitment: 6n, asset: bnb, value: 50_000_000_000_000_000n, timestamp: 9_000n, blockNumber: 900n },
+    ];
+    const transacts = [
+      { asset: bnb, withdrawnValue: 137_300_000_000_000_000n, timestamp: 5_180n, blockNumber: 520n, caller: '0x9e2f1b234953f46c6091636290e9035618ea3c07' },
+    ];
+    const ragequits = [
+      { commitment: 6n, asset: bnb, value: 50_000_000_000_000_000n, timestamp: 9_300n, blockNumber: 930n },
+    ];
+
+    const report = computeEffectiveAnonymitySet({ deposits, transacts, ragequits });
+    expect(report.targetedRpcCalls).toBe(0);
+    expect(report.overallKNominal).toBe(6);
+    expect(report.overallKEffective).toBe(4);
+    expect(report.singleRelayerSharePct).toBe(100);
+    expect(report.byAsset[0]!.heuristics.ragequitExits).toBe(1);
+    expect(report.byAsset[0]!.heuristics.singleDepositBatches).toBe(2);
+    expect(report.byAsset[0]!.heuristics.fifoShortWindowMatches).toBe(1);
+    expect(report.byAsset[0]!.heuristics.exactAmountMatches).toBe(1);
+
+    const highRisk = evaluateSpendPrivacyAdvisory({
+      poolKEffective: 12,
+      holdDurationSec: 120,
+      withdrawFraction: 1.0,
+      isStandardDenomination: false,
+    });
+    expect(highRisk.riskLevel).toBe('high');
+    expect(highRisk.projectedKEffective).toBe(1);
+
+    const lowRisk = evaluateSpendPrivacyAdvisory({
+      poolKEffective: 20,
+      holdDurationSec: 3600,
+      withdrawFraction: 0.5,
+      isStandardDenomination: true,
+    });
+    expect(lowRisk.riskLevel).toBe('low');
+    expect(lowRisk.projectedKEffective).toBe(20);
+  });
+});
+
+describe('0xbow BSC Mainnet PQAI Proxy Watcher & ETHBEAT Comparison', () => {
+  it('detects unchanged baseline vs PoolVault PQAI second-verifier proxy upgrade with 0 targeted RPC reads', async () => {
+    const baseline = getBaselinePqaiWatchReport();
+    expect(baseline.entries.length).toBe(6);
+    expect(baseline.targetedRpcCalls).toBe(0);
+    expect(baseline.anyUpgradeDetected).toBe(false);
+    expect(ETHBEAT_COMPARISON_ROWS.length).toBeGreaterThanOrEqual(5);
+
+    const newImpl = '0x1111111111111111111111111111111111111111' as Address;
+    const report = await checkMainnetPqaiProxies({
+      async getStorageAt({ address, slot }) {
+        expect(slot).toBe(EIP1967_IMPLEMENTATION_SLOT);
+        const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
+        const impl = match.name === 'PoolVault' ? newImpl : match.baselineImplementation;
+        return `0x${impl.slice(2).padStart(64, '0')}` as Hex;
+      },
+    });
+    expect(report.targetedRpcCalls).toBe(0);
+    expect(report.publicStorageReads).toBe(6);
+    expect(report.anyUpgradeDetected).toBe(true);
+    expect(report.pqaiSecondVerifierLive).toBe(true);
+    expect(parseEip1967Implementation(`0x${'0'.repeat(24)}5f89cd5c3610c2ad870b1b33126d209fecdb69c7`)).toBe(
+      '0x5f89cd5c3610c2ad870b1b33126d209fecdb69c7',
+    );
+  });
+});

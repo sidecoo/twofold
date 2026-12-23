@@ -537,7 +537,7 @@ export function ContextConsole({
                 BNB Smart Chain Mainnet (Chain 56) — 0xbow Pool Read-Only Inspector
               </h2>
               <p className="panel-subtitle">
-                Strictly read-only through Nym mixnet. Zero keys loaded, zero mainnet funds moved. PoolVault{' '}
+                Browser inspector is strictly read-only through Nym mixnet (zero keys loaded in browser; live BSC Mainnet Nym proof ran via <code>@twofold/core</code>). PoolVault{' '}
                 <code>{BSC_MAINNET_READONLY_PROFILE.deployment.poolVault}</code> · ASP{' '}
                 <code>{BSC_MAINNET_READONLY_PROFILE.aspUrl}</code>.
               </p>

@@ -5,7 +5,7 @@ import { zeroAddress } from 'viem';
 /** Public epoch size shared across L1 egress policy, L2 chain mirror, and L3 ASP. */
 export const EPOCH_BLOCKS = 10_000n;
 
-export type ChainProfileId = 'bsc-testnet' | 'bsc-mainnet-readonly';
+export type ChainProfileId = 'bsc-testnet' | 'bsc-mainnet-readonly' | 'bsc-mainnet';
 
 export interface CoreDeploymentAddresses {
   poolVault: Address;
@@ -47,6 +47,8 @@ export interface ChainProfile {
   readonly deployment: CoreDeploymentAddresses;
   readonly deploymentBlock: bigint;
   readonly epochBlocks: bigint;
+  /** Seed historical state trees from the root-verified ASP EventSnapshot (required on mainnet without archive logs). */
+  readonly seedFromSnapshot?: boolean;
   readonly yieldNative?: NativeYieldConfig;
   readonly swaps?: SwapTestnetConfig;
   readonly announcerAddress: Address;
@@ -76,8 +78,35 @@ export const BSC_MAINNET_READONLY_PROFILE: ChainProfile = {
   },
   deploymentBlock: 119_401_450n,
   epochBlocks: EPOCH_BLOCKS,
+  seedFromSnapshot: true,
   announcerAddress: CANONICAL_ANNOUNCER_ADDRESS as Address,
 };
+
+/**
+ * Writable profile for 0xbow's authorized BNB Smart Chain mainnet deployment (chain 56).
+ * Uses verified ASP snapshot seeding + epoch-aligned tail sync (`epochBlocks = 5000n`) so
+ * public non-archive RPCs work with 0 targeted RPC queries over Nym mixnet.
+ */
+export function createBscMainnetProfile(overrides: {
+  rpcUrl?: string;
+  fallbackRpcUrls?: readonly string[];
+  aspUrl?: string;
+  relayerUrl?: string;
+  epochBlocks?: bigint;
+} = {}): ChainProfile {
+  return {
+    ...BSC_MAINNET_READONLY_PROFILE,
+    id: 'bsc-mainnet',
+    name: 'BNB Smart Chain Mainnet (chain 56 · 0xbow Live)',
+    readOnly: false,
+    rpcUrl: overrides.rpcUrl ?? BSC_MAINNET_READONLY_PROFILE.rpcUrl,
+    fallbackRpcUrls: overrides.fallbackRpcUrls ?? ['https://bsc-dataseed.bnbchain.org'],
+    aspUrl: overrides.aspUrl ?? BSC_MAINNET_READONLY_PROFILE.aspUrl,
+    relayerUrl: overrides.relayerUrl ?? BSC_MAINNET_READONLY_PROFILE.relayerUrl,
+    epochBlocks: overrides.epochBlocks ?? 5_000n,
+    seedFromSnapshot: true,
+  };
+}
 
 export interface BscTestnetProfileOverrides {
   rpcUrl?: string;
@@ -87,6 +116,7 @@ export interface BscTestnetProfileOverrides {
   deployment: CoreDeploymentAddresses;
   deploymentBlock: bigint | number;
   epochBlocks?: bigint;
+  seedFromSnapshot?: boolean;
   yieldNative?: NativeYieldConfig;
   swaps?: SwapTestnetConfig;
   name?: string;
@@ -109,6 +139,7 @@ export function createBscTestnetProfile(cfg: BscTestnetProfileOverrides): ChainP
     },
     deploymentBlock: BigInt(cfg.deploymentBlock),
     epochBlocks: cfg.epochBlocks ?? EPOCH_BLOCKS,
+    seedFromSnapshot: cfg.seedFromSnapshot,
     yieldNative: cfg.yieldNative,
     swaps: cfg.swaps,
     announcerAddress: cfg.deployment.announcer ?? (CANONICAL_ANNOUNCER_ADDRESS as Address),

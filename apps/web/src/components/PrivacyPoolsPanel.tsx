@@ -6,9 +6,12 @@ import {
   DEMO_RECIPIENT_ACCOUNT,
   DEMO_RECIPIENT_VIEWING_KEY,
   LOCAL_YIELD_SELECTORS,
+  MAX_RELAY_BATCH,
   NATIVE_ASSET_ADDRESS,
+  POOL_ROOT_HISTORY_SIZE,
   ShapeTracker,
   buildSampleComplianceReceipt,
+  computeAnnouncementHash,
   computeLocalYieldQuote,
   countDistinctLabels,
   createChain97MockSwapQuoteProvider,
@@ -20,8 +23,10 @@ import {
   formatShape,
   parseEther,
   parseStealthMetaUri,
+  planBatchWithdrawal,
   selectNotesForSpend,
   verifyDemoPaymentRequest,
+  type BatchWithdrawalPlan,
   type PaymentReceiptV1,
   type ContextRole,
   type DecodedMockSwapCalldata,
@@ -281,6 +286,7 @@ export function PrivacyPoolsPanel({
     ephemeralPubKey: string;
     viewTag: string;
     schemeId: string;
+    announcementHash: string;
   } | null>(null);
   const [stealthError, setStealthError] = useState<string | null>(null);
 
@@ -303,6 +309,7 @@ export function PrivacyPoolsPanel({
   const [withdrawFullAck, setWithdrawFullAck] = useState(false);
   const [withdrawQuoteExpiresAt, setWithdrawQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
   const [withdrawSummary, setWithdrawSummary] = useState<string | null>(null);
+  const [batchPlan, setBatchPlan] = useState<BatchWithdrawalPlan | null>(null);
 
   const withdrawNum = Number(withdrawAmount);
   const isWithdrawFullExit =
@@ -411,11 +418,18 @@ export function PrivacyPoolsPanel({
     try {
       const recipient = parseStealthMetaUri(stealthUri);
       const target = deriveStealthPaymentTarget(recipient);
+      const announcementHash = computeAnnouncementHash({
+        schemeId: BigInt(target.announcementFields.schemeId),
+        stealthAddress: target.stealthAddress,
+        ephemeralPubKey: target.announcementFields.ephemeralPubKey,
+        metadata: target.announcementFields.metadata,
+      });
       setStealthResult({
         stealthAddress: target.stealthAddress,
         ephemeralPubKey: target.announcementFields.ephemeralPubKey,
         viewTag: target.announcementFields.metadata,
         schemeId: String(target.announcementFields.schemeId),
+        announcementHash,
       });
     } catch (err) {
       setStealthResult(null);
@@ -1173,6 +1187,8 @@ export function PrivacyPoolsPanel({
                     <dd className="mono">{stealthResult.ephemeralPubKey}</dd>
                     <dt>Metadata / View Tag</dt>
                     <dd className="mono">{stealthResult.viewTag}</dd>
+                    <dt>PR #10 Bound Hash (160B data)</dt>
+                    <dd className="mono">{stealthResult.announcementHash}</dd>
                   </dl>
                 </div>
               )}
@@ -1474,7 +1490,31 @@ export function PrivacyPoolsPanel({
                 >
                   Prepare Relayed Payout Quote
                 </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const plan = planBatchWithdrawal({
+                      notes: demoNotes,
+                      tokenId: NATIVE_ASSET_ADDRESS as Address,
+                      targetAmountWei: parseEther(withdrawAmount || '0.015'),
+                      maxInputsPerProof: 2,
+                      relayerFeeBps: feeBps,
+                    });
+                    setBatchPlan(plan);
+                  }}
+                >
+                  Plan SDK 1.2.0 Batch (MAX_BATCH={MAX_RELAY_BATCH})
+                </button>
               </div>
+              {batchPlan && (
+                <div className="callout callout--deposit" role="status">
+                  <strong>
+                    SDK 1.2.0 <code>relayBatch</code> Plan (MAX_BATCH={batchPlan.maxBatchSize} &lt; rootHistorySize={POOL_ROOT_HISTORY_SIZE}):
+                  </strong>{' '}
+                  {batchPlan.totalSelectedNotes} note(s) ({batchPlan.distinctLabels} label) → {batchPlan.totalProofs} proof(s) in {batchPlan.waves.length} wave(s), est. gas saved {batchPlan.estimatedSingleTxGasSavedPct}%.
+                </div>
+              )}
               {withdrawSummary && (
                 <div className="callout callout--spend" role="status">
                   {withdrawSummary}

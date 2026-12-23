@@ -15,6 +15,7 @@
 //   - AuthPolicyUpdated(a, d0, d1) explains the LeafUpdated before it (old and new leaf);
 //   - ViewingKeySet(a, old, new) chains: `old` equals the key we hold for `a` (0 first time).
 // Any mismatch throws MirrorVerificationFailed; nothing is half-applied (callers rebuild).
+import type { EventSnapshot } from "@0xbow/privacy-pools-v2-sdk";
 import type { Hex } from "viem";
 import type { LeanIMT } from "@zk-kit/lean-imt";
 
@@ -22,6 +23,7 @@ import { KEYSTORE_EVENTS, POOL_EVENTS } from "./abi.js";
 import { MirrorVerificationFailed } from "./errors.js";
 import { rootOf, type Hasher } from "./hash.js";
 import { decodeRawLog, type RawLog } from "./logs.js";
+import { parseSnapshotTimestamp } from "./snapshot.js";
 
 export const ZERO_BYTES32 = `0x${"0".repeat(64)}` as Hex;
 
@@ -177,6 +179,7 @@ export class PoolState {
     readonly deposits: DepositRecord[] = [];
     readonly transacts: TransactRecord[] = [];
     readonly ragequits: RagequitRecord[] = [];
+    seededFromSnapshot = false;
 
     constructor(private readonly hasher: Hasher) {
         this.tree = hasher.tree();
@@ -184,6 +187,157 @@ export class PoolState {
 
     get root(): bigint {
         return rootOf(this.tree);
+    }
+
+    /**
+     * Seeds historical PoolVault state from a root-verified ASP EventSnapshot so chains with
+     * tens of millions of blocks (e.g. BSC Mainnet) can start mirroring from `snapshotBlockNumber`
+     * without requiring archive `eth_getLogs`. Callers MUST verify `this.root` against the chain.
+     */
+    seedFromSnapshot(snapshot: EventSnapshot): void {
+        if (this.tree.size > 0 || this.batches.length > 0) {
+            this.fail("cannot seed a non-empty PoolState from snapshot");
+        }
+        const drops = (snapshot.drops ?? {}) as Record<string, unknown>;
+        for (const [category, flag] of Object.entries(drops)) {
+            if (flag) this.fail(`snapshot declares dropped ${category}; incomplete snapshot rejected`);
+        }
+
+        const sortedLeaves = [...snapshot.leaves]
+            .filter((r) => r.leafIndex !== null && r.leafIndex !== undefined && r.leaf !== null && r.leaf !== undefined)
+            .sort((a, b) => Number(BigInt(a.leafIndex!) - BigInt(b.leafIndex!)));
+
+        // Group consecutive leaves by (blockNumber, root) to preserve batch structure and verify tree roots.
+        let i = 0;
+        while (i < sortedLeaves.length) {
+            const first = sortedLeaves[i]!;
+            const startIndex = Number(BigInt(first.leafIndex!));
+            if (startIndex !== this.tree.size) {
+                this.fail(`snapshot leaf gap at index ${startIndex}, expected ${this.tree.size}`);
+            }
+            const batchBlock = first.blockNumber !== null && first.blockNumber !== undefined ? BigInt(first.blockNumber) : 0n;
+            const batchRoot = first.root !== null && first.root !== undefined ? BigInt(first.root) : undefined;
+            const group: bigint[] = [];
+            while (i < sortedLeaves.length) {
+                const cur = sortedLeaves[i]!;
+                const curBlock = cur.blockNumber !== null && cur.blockNumber !== undefined ? BigInt(cur.blockNumber) : 0n;
+                const curRoot = cur.root !== null && cur.root !== undefined ? BigInt(cur.root) : undefined;
+                if (curBlock !== batchBlock || curRoot !== batchRoot) break;
+                if (Number(BigInt(cur.leafIndex!)) !== startIndex + group.length) break;
+                group.push(BigInt(cur.leaf!));
+                i++;
+            }
+            this.tree.insertMany(group);
+            if (batchRoot !== undefined && this.root !== batchRoot) {
+                this.fail(`snapshot pool leaf batch at index ${startIndex} root mismatch`);
+            }
+            const r = this.root;
+            this.roots.push(r);
+            this.batches.push({
+                blockNumber: batchBlock,
+                transactionHash: ZERO_BYTES32,
+                startIndex,
+                leaves: group,
+                root: r,
+            });
+        }
+
+        // Cryptographic bijection proof: every deposit commitment, transact output/nullifier, and
+        // ragequit nullifier MUST hash to a leaf in the on-chain verified state LeanIMT, and the
+        // union of explained leaves MUST equal tree.size (neither fabrication nor omission possible).
+        const leafSet = new Set<bigint>(this.tree.leaves);
+        const accountedLeaves = new Set<bigint>();
+        const claimLeaf = (leaf: bigint, label: string) => {
+            if (!leafSet.has(leaf)) {
+                this.fail(`snapshot ${label} does not hash to any leaf in the verified state tree`);
+            }
+            accountedLeaves.add(leaf);
+        };
+
+        for (const row of snapshot.deposits) {
+            if (!row.outputCommitment || !row.blockNumber) {
+                this.fail("snapshot deposit row is missing outputCommitment or blockNumber");
+            }
+            const c = BigInt(row.outputCommitment);
+            const t = parseSnapshotTimestamp(row.blockTimestamp);
+            if (t === undefined) this.fail(`snapshot deposit ${row.txHash ?? "unknown"} is missing valid blockTimestamp`);
+            claimLeaf(this.hasher.commitmentLeaf(c, t), `deposit commitment (${row.txHash ?? "unknown"})`);
+            const stamp: Stamp = {
+                timestamp: t,
+                blockNumber: BigInt(row.blockNumber),
+                transactionHash: (row.txHash ?? ZERO_BYTES32) as Hex,
+            };
+            if (!this.commitments.has(c)) this.commitments.set(c, stamp);
+            this.deposits.push({
+                ...stamp,
+                commitment: c,
+                asset: (row.asset ?? "0x0000000000000000000000000000000000000000") as Hex,
+                value: row.depositedValue ? BigInt(row.depositedValue) : 0n,
+                caller: (row.depositAddress ?? "0x0000000000000000000000000000000000000000") as Hex,
+            });
+        }
+
+        for (const row of snapshot.transacts) {
+            if (!row.blockNumber) this.fail("snapshot transact row is missing blockNumber");
+            const t = parseSnapshotTimestamp(row.blockTimestamp);
+            if (t === undefined) this.fail(`snapshot transact ${row.txHash ?? "unknown"} is missing valid blockTimestamp`);
+            const stamp: Stamp = {
+                timestamp: t,
+                blockNumber: BigInt(row.blockNumber),
+                transactionHash: (row.txHash ?? ZERO_BYTES32) as Hex,
+            };
+            const outs = (row.outputCommitments ?? []).map((x) => BigInt(x));
+            const nulls = (row.nullifierHashes ?? []).map((x) => BigInt(x));
+            for (const c of outs) {
+                if (c === 0n) continue;
+                claimLeaf(this.hasher.commitmentLeaf(c, t), `transact output commitment (${row.txHash ?? "unknown"})`);
+                if (!this.commitments.has(c)) this.commitments.set(c, stamp);
+            }
+            for (const n of nulls) {
+                claimLeaf(this.hasher.nullifierLeaf(n, t), `transact nullifier (${row.txHash ?? "unknown"})`);
+                if (!this.nullifiers.has(n)) this.nullifiers.set(n, stamp);
+            }
+            this.transacts.push({
+                ...stamp,
+                outputCommitments: outs,
+                nullifierHashes: nulls,
+                asset: (row.asset ?? "0x0000000000000000000000000000000000000000") as Hex,
+                withdrawnValue: row.withdrawnValue ? BigInt(row.withdrawnValue) : 0n,
+                caller: (row.caller ?? "0x0000000000000000000000000000000000000000") as Hex,
+            });
+        }
+
+        for (const row of snapshot.ragequits) {
+            if (!row.commitment || !row.nullifierHash || !row.blockNumber) {
+                this.fail("snapshot ragequit row is missing commitment, nullifierHash, or blockNumber");
+            }
+            const t = parseSnapshotTimestamp(row.blockTimestamp);
+            if (t === undefined) this.fail(`snapshot ragequit ${row.txHash ?? "unknown"} is missing valid blockTimestamp`);
+            const stamp: Stamp = {
+                timestamp: t,
+                blockNumber: BigInt(row.blockNumber),
+                transactionHash: (row.txHash ?? ZERO_BYTES32) as Hex,
+            };
+            const n = BigInt(row.nullifierHash);
+            claimLeaf(this.hasher.nullifierLeaf(n, t), `ragequit nullifier (${row.txHash ?? "unknown"})`);
+            if (!this.nullifiers.has(n)) this.nullifiers.set(n, stamp);
+            this.ragequits.push({
+                ...stamp,
+                ragequitter: (row.ragequitter ?? "0x0000000000000000000000000000000000000000") as Hex,
+                asset: (row.asset ?? "0x0000000000000000000000000000000000000000") as Hex,
+                value: row.withdrawnValue ? BigInt(row.withdrawnValue) : 0n,
+                commitment: BigInt(row.commitment),
+                nullifierHash: n,
+                label: row.label ? BigInt(row.label) : 0n,
+            });
+        }
+
+        if (accountedLeaves.size !== this.tree.size) {
+            this.fail(
+                `snapshot leaf bijection failed: ${accountedLeaves.size} explained leaves vs ${this.tree.size} verified state-tree leaves (omitted deposit/transact/ragequit)`,
+            );
+        }
+        this.seededFromSnapshot = true;
     }
 
     /**
@@ -317,13 +471,55 @@ export class KeystoreState {
     readonly leafEvents: KeystoreLeafEvent[] = [];
     /** `previousRoots[root]` as the contract stores it (validUntil; deleted when a root becomes current again). */
     readonly previousRoots = new Map<bigint, bigint>();
+    private readonly leafSet = new Set<bigint>();
+    seededFromSnapshot = false;
 
     constructor(private readonly hasher: Hasher) {
         this.tree = hasher.tree();
     }
 
+    hasLeaf(leaf: bigint): boolean {
+        return this.leafSet.has(leaf);
+    }
+
     get root(): bigint {
         return rootOf(this.tree);
+    }
+
+    seedFromSnapshot(snapshot: EventSnapshot): void {
+        if (this.tree.size > 0 || this.leafEvents.length > 0) {
+            this.fail("cannot seed a non-empty KeystoreState from snapshot");
+        }
+        for (const row of snapshot.keystoreLeaves) {
+            if (row.leafIndex === null || row.leafIndex === undefined || row.leaf === null || row.leaf === undefined) continue;
+            const index = Number(BigInt(row.leafIndex));
+            const leaf = BigInt(row.leaf);
+            const blockNumber = row.blockNumber !== null && row.blockNumber !== undefined ? BigInt(row.blockNumber) : 0n;
+            const isInsert = index === this.tree.size;
+            if (isInsert) {
+                this.tree.insert(leaf);
+                this.leafSet.add(leaf);
+            } else if (index < this.tree.size) {
+                const prev = this.tree.leaves[index]!;
+                this.tree.update(index, leaf);
+                this.leafSet.delete(prev);
+                this.leafSet.add(leaf);
+            } else {
+                this.fail(`snapshot keystore leaf index ${index} out of order (tree size ${this.tree.size})`);
+            }
+            if (row.root !== null && row.root !== undefined && this.root !== BigInt(row.root)) {
+                this.fail(`snapshot keystore leaf ${index} root mismatch`);
+            }
+            this.leafEvents.push({
+                blockNumber,
+                transactionHash: ZERO_BYTES32,
+                type: isInsert ? "LeafInserted" : "LeafUpdated",
+                index,
+                leaf,
+                root: this.root,
+            });
+        }
+        this.seededFromSnapshot = true;
     }
 
     apply(logs: readonly RawLog[]): void {
@@ -364,6 +560,7 @@ export class KeystoreState {
                     if (eventName === "LeafInserted") {
                         if (index !== this.tree.size) this.fail(`LeafInserted at index ${index}, tree has ${this.tree.size} leaves (tx ${key})`);
                         this.tree.insert(leaf);
+                        this.leafSet.add(leaf);
                         const q = inserts.get(key) ?? [];
                         q.push({ index, leaf });
                         inserts.set(key, q);
@@ -371,6 +568,8 @@ export class KeystoreState {
                         if (index >= this.tree.size) this.fail(`LeafUpdated index ${index} out of range (tx ${key})`);
                         const oldLeaf = this.tree.leaves[index]!;
                         this.tree.update(index, leaf);
+                        this.leafSet.delete(oldLeaf);
+                        this.leafSet.add(leaf);
                         const q = updates.get(key) ?? [];
                         q.push({ index, oldLeaf, newLeaf: leaf });
                         updates.set(key, q);

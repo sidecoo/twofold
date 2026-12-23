@@ -15,6 +15,7 @@ export { SILENT_LOGGER } from './logger.ts';
 export {
   EPOCH_BLOCKS,
   BSC_MAINNET_READONLY_PROFILE,
+  createBscMainnetProfile,
   createBscTestnetProfile,
 } from './profiles.ts';
 export { createProfileEgressPolicy } from './egress.ts';
@@ -145,3 +146,70 @@ export type {
   RagequitResult,
   WithdrawAndSwapResult,
 } from './wallet.ts';
+
+export {
+  PAYOUT_ROUTING_LENGTH,
+  BOUND_PAYOUT_ROUTING_LENGTH,
+  PR10_ERROR_SIGNATURES,
+  PR10_ERROR_SELECTORS,
+  WRONG_EPHEMERAL_PUBKEY,
+  hexByteLength,
+  computeAnnouncementHash,
+  encodePlainPayoutData,
+  encodeBoundPayoutData,
+  decodePayoutData,
+  checkPr10RelayCall,
+  simulateIntL06aAttack,
+} from './announcement-binding.ts';
+export type {
+  PayoutRouting,
+  BoundAnnouncement,
+  RelayEntryFunction,
+  DecodedPayoutData,
+  RelayCheckOutcome,
+  IntL06aAttackId,
+  IntL06aSimulationResult,
+} from './announcement-binding.ts';
+
+export {
+  MAX_RELAY_BATCH,
+  POOL_ROOT_HISTORY_SIZE,
+  planBatchWithdrawal,
+} from './batch-planner.ts';
+export type {
+  BatchProofSlice,
+  RelayBatchWave,
+  BatchWithdrawalPlan,
+  PlanBatchWithdrawalOptions,
+} from './batch-planner.ts';
+
+export {
+  computeEffectiveAnonymitySet,
+  evaluateSpendPrivacyAdvisory,
+} from './anonymity-monitor.ts';
+export type {
+  MirrorDepositEvent,
+  MirrorTransactEvent,
+  MirrorRagequitEvent,
+  AnonymityMonitorInput,
+  AssetAnonymityMetrics,
+  AnonymityMonitorReport,
+  SpendPrivacyAdvisory,
+} from './anonymity-monitor.ts';
+
+export {
+  EIP1967_IMPLEMENTATION_SLOT,
+  ZERO_IMPL_ADDRESS,
+  OXBOW_BSC_MAINNET_PROXIES,
+  ETHBEAT_COMPARISON_ROWS,
+  parseEip1967Implementation,
+  checkMainnetPqaiProxies,
+  getBaselinePqaiWatchReport,
+} from './pqai-watch.ts';
+export type {
+  MainnetProxyBaseline,
+  ProxyWatchEntry,
+  PqaiWatchReport,
+  StorageSlotReader,
+  EthbeatComparisonRow,
+} from './pqai-watch.ts';

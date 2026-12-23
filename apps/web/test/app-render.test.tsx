@@ -152,4 +152,59 @@ describe('Twofold Privacy Pools v2 Web Wallet UI', () => {
     expect(rootEl.textContent).toContain('REJECTED — Receipt failed cryptographic or inclusion verification');
     expect(rootEl.textContent).toContain('Commitment not found in mirrored PoolVault state tree');
   });
+
+  it('renders /verify PR #10 (INTL-06(a)) Attack Lab, Mainnet Watch k_eff/ETHBEAT/PQAI cards, and SDK 1.2.0 MAX_BATCH=10 planner', () => {
+    const container = mountApp();
+
+    // 1. Withdraw tab SDK 1.2.0 MAX_BATCH = 10 planner
+    const wdTab = container.querySelector('#pp-tab-withdraw') as HTMLButtonElement | null;
+    expect(wdTab).toBeTruthy();
+    act(() => {
+      wdTab!.click();
+    });
+    const batchBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('MAX_BATCH=10'),
+    );
+    expect(batchBtn).toBeTruthy();
+    act(() => {
+      batchBtn!.click();
+    });
+    expect(container.textContent).toContain('relayBatch');
+    expect(container.textContent).toContain('rootHistorySize=16');
+
+    const navTo = (label: string) => {
+      const btn = Array.from(container.querySelectorAll('nav button')).find((b) =>
+        b.textContent?.includes(label),
+      );
+      expect(btn, `nav button ${label}`).toBeTruthy();
+      act(() => {
+        btn!.click();
+      });
+    };
+
+    // 2. /verify PR #10 Interactive Attack Lab
+    navTo('Receipt Auditor (/verify)');
+    expect(container.textContent).toContain('Interactive Attack Lab: Malicious Relayer Swapping ERC-5564 Announcement');
+    expect(container.textContent).toContain('ACCEPTED — FUNDS UNDISCOVERABLE');
+    expect(container.textContent).toContain('PrivacyPoolRelay_AnnouncementNotBound');
+    expect(container.textContent).toContain('0x81f4489C49a4A3A70223AfA1C36545BaC45884e5');
+    expect(container.textContent).toContain('0xf545efcb604a50e63b2d73ba07dfdb088b4e80dbd2fe8b4400b7f6192a5b6436');
+
+    const honestBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Honest Bound Stealth Relay'),
+    );
+    expect(honestBtn).toBeTruthy();
+    act(() => {
+      honestBtn!.click();
+    });
+    expect(container.textContent).toContain('VERIFIED & ANNOUNCED');
+
+    // 3. Privacy & Evidence MainnetWatchPanel (live BSC Mainnet proof, k_eff, ETHBEAT, 6 PQAI proxies)
+    navTo('Privacy & Evidence');
+    expect(container.textContent).toContain('0x60eac2775abfbbed721cbd6fb338037c76c976a3c87a4059f47865875383c12f');
+    expect(container.textContent).toContain('0x1bd8000063e890df73d5bf4660843a50ba97ba7c0808b96267851d5cd46907b1');
+    expect(container.textContent).toContain('k_nom 242 → k_eff 17');
+    expect(container.textContent).toContain('ETHBEAT (2026-12-23)');
+    expect(container.textContent).toContain('0xbow BSC Mainnet PQAI Second-Verifier Proxy Watch (6 Official Contracts)');
+  });
 });

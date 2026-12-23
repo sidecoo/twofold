@@ -86,7 +86,7 @@ Two product conclusions: almost every spend goes through one operator who, per E
 
 | Item | Reason |
 |---|---|
-| Moving mainnet funds | Out of scope for this testnet submission; mainnet interaction (`bsc-mainnet-readonly`, chain 56) is strictly read-only. |
+| Browser mainnet write flows | The browser console's `bsc-mainnet-readonly` mode stays strictly read-only (zero browser keys/funds); live BSC Mainnet 0xbow deposit + relayed withdrawal proof (`$0.0963` net cost, principal returned) is executed via `@twofold/core` over dual Nym exits (`evidence.json`). |
 | ERC-20 tokens other than the yield stack's wrapped BNB | No relayer quoter for chain 97; native BNB covers the payment flows. |
 | Swaps / reshield | No testnet liquidity. |
 | On-chain address privacy as a Nym claim | Nym track excludes it; in the Nym entry, chain privacy is credited to Privacy Pools. |

@@ -439,5 +439,61 @@
     "ref": "0x9671d0ce0ca7d1748093c1b5ae635ce41b7b7f158806bcd33148dac1ebd9787a",
     "what": "Live BSC Testnet v2 E2E: Bob relayed withdrawal 0.001 tBNB to fresh 0x4b9D...363 via twofold-relay.sidecoo.com (Bob EOA nonce unchanged 2 -> 2, 0 gas spent by Bob, block 149,381,352, 708,798 gas)",
     "at": "2026-12-19T11:59:19Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xb2f125b7b661056fe6de694d92ab9dad0a30b2042875789946e7488e836d6954",
+    "what": "Live BSC Testnet v3 (P1): Deploy PrivacyPoolRelayBound (0xbow PR #10 / INTL-06(a) 160-byte ERC-5564 Proof-Context Announcement Binding, zero circuit changes) at 0x81f4489C49a4A3A70223AfA1C36545BaC45884e5; Sourcify v2 exact_match",
+    "at": "2026-12-23T16:17:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x7bc909a246018f9ebc165445b7bad29f6f4a6537afe7e3f00e8d4592c6e61f10",
+    "what": "Live BSC Testnet v3 (P1): Alice native deposit 0.001 tBNB for PR #10 bound stealth relay live verification (approved by Oracle ASP twofold-asp.sidecoo.com, setSize=3)",
+    "at": "2026-12-23T16:22:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xf545efcb604a50e63b2d73ba07dfdb088b4e80dbd2fe8b4400b7f6192a5b6436",
+    "what": "Live BSC Testnet v3 (P1): Authentic 160-byte PR #10 bound stealth relayAndAnnounce tx on PrivacyPoolRelayBound 0x81f4...84e5 (block 150,185,694, 796,488 gas, Groth16 prove 4,831 ms, stealth 0xa0a8...faea received 0.0003 tBNB, recipient stealth key recovered=true; 4/4 live negative reverts verified: swap-ephemeralPubKey 0x2ce8f1fb, swap-metadata 0x2ce8f1fb, skip-announcement via relay() 0xab0cc53f, strip-32B-commitment 0x59dfbba8)",
+    "at": "2026-12-23T16:43:03Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc",
+    "ref": "packages/core/src/anonymity-monitor.ts",
+    "what": "Live BSC Mainnet v3 (P2): Zero-extra-RPC effective anonymity monitor over 0xbow EventSnapshot block 141,055,952 (0 targeted RPC calls) — k_nom=242 (7.92 bits) -> k_eff=17 (4.09 bits, 93.0% heuristic erosion; BNB 122->9, ppUSDT 106->8, 0 in-pool transfers, 54 ragequits) plus 6 official 0xbow BSC Mainnet EIP-1967 proxy implementation slots verified for PQAI second-verifier watch",
+    "at": "2026-12-23T16:22:30Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x704fe5c7b00424412da5e30836e1834959ae2a9bc7368459d2f3da6b31aa4bc4",
+    "what": "Live BSC Mainnet v3 (P3): Keystore.setAuthPolicy on 0xbow BSC Mainnet Keystore (0x6E46...8a71) routed over Nym mixnet exit 185.175.58.218 with root-verified Local Chain Mirror (0 targeted RPC leaks, 0 relayer calls in deposit context)",
+    "at": "2026-12-23T16:29:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x2f86042270e5b176cd20fed9752a85e2137f5f578c0f0be34fdb911f62620456",
+    "what": "Live BSC Mainnet v3 (P3): Keystore.setViewingKey on 0xbow BSC Mainnet Keystore (0x6E46...8a71) routed over Nym mixnet exit 185.175.58.218",
+    "at": "2026-12-23T16:29:15Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x60eac2775abfbbed721cbd6fb338037c76c976a3c87a4059f47865875383c12f",
+    "what": "Live BSC Mainnet v3 (P3): 0xbow Entrypoint.deposit 0.02 BNB into mainnet PoolVault 0x0Eb4...97ed over Nym mixnet exit 185.175.58.218 (block 141,056,897, 564,973 gas, 61 Nym route entries, 0 relayer hits, 0 refusals, 0 targeted RPC leaks; approved in 0xbow Mainnet ASP as leaf #1611/1780)",
+    "at": "2026-12-23T16:29:40Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x1bd8000063e890df73d5bf4660843a50ba97ba7c0808b96267851d5cd46907b1",
+    "what": "Live BSC Mainnet v3 (P3): 0xbow PrivacyPoolRelay relayed withdrawal of 0.01988 BNB to fresh address 0xDb5D...e6f0 over DISTINCT Nym mixnet exit 89.36.161.171 (forbiddenExitIps=[185.175.58.218], block 141,060,160, 790,814 gas, relayer signer 0x9e2f...3c07, relayer fee 0.00008088 BNB, 47 Nym route entries, 0 refusals, 0 targeted RPC leaks; principal returned to funding wallet with total round-trip net cost $0.0963)",
+    "at": "2026-12-23T16:54:12Z"
   }
 ]

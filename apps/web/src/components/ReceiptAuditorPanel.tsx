@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
   DEFAULT_TESTNET_PROFILE,
+  PR10_ERROR_SELECTORS,
   buildSampleComplianceReceipt,
   decodeReceiptFragment,
   encodeReceiptFragment,
   formatEther,
+  simulateIntL06aAttack,
   verifyPaymentReceipt,
+  type IntL06aAttackId,
+  type IntL06aSimulationResult,
   type PaymentReceiptV1,
   type ReceiptVerificationResult,
 } from '../lib/core-bridge.ts';
+import { PR10_LIVE_PROOF } from '../data/captures.ts';
 
 interface ReceiptAuditorPanelProps {
   initialReceipt?: PaymentReceiptV1 | null;
@@ -56,6 +61,17 @@ export function ReceiptAuditorPanel({
   const [parseError, setParseError] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Interactive 0xbow PR #10 (INTL-06(a)) Malicious Relayer Attack Lab
+  const [labAttack, setLabAttack] = useState<IntL06aAttackId>('swap-ephemeral-key');
+  const [labResult, setLabResult] = useState<IntL06aSimulationResult>(() =>
+    simulateIntL06aAttack('swap-ephemeral-key'),
+  );
+
+  const handleRunLabAttack = (next: IntL06aAttackId) => {
+    setLabAttack(next);
+    setLabResult(simulateIntL06aAttack(next));
+  };
 
   const runVerification = async (jsonText: string, commitments: ReadonlySet<bigint>) => {
     setBusy(true);
@@ -306,6 +322,101 @@ export function ReceiptAuditorPanel({
               })()}
             </>
           )}
+        </div>
+      </div>
+
+      {/* 0xbow PR #10 (INTL-06(a)) Interactive Malicious Relayer Attack Lab */}
+      <div className="panel mt-sm" aria-labelledby="pr10-lab-heading">
+        <div className="panel-header">
+          <div>
+            <h3 id="pr10-lab-heading" className="panel-title">
+              Interactive Attack Lab: Malicious Relayer Swapping ERC-5564 Announcement (0xbow PR #10 / INTL-06(a))
+            </h3>
+            <p className="panel-subtitle">
+              Upstream <code>PrivacyPoolRelay.relayAndAnnounce</code> verifies only <code>stealthAddress == recipient</code>, letting a malicious relayer or front-runner swap <code>ephemeralPubKey</code> or <code>metadata</code> and render receiver funds undiscoverable (permanently locked if the sender discards the ephemeral key). Twofold ships 0xbow PR #10&apos;s 160-byte proof-context binding (<code>abi.encode(PayoutRouting, keccak256(abi.encode(announcement)))</code>) — zero Groth16 circuit changes required.
+            </p>
+          </div>
+          <span className="badge badge--deposit">Chain-97 Live · Sourcify exact_match</span>
+        </div>
+
+        <div className="btn-row my-sm" role="group" aria-label="INTL-06(a) attack scenarios">
+          {(
+            [
+              ['swap-ephemeral-key', 'Simulate Swap ephemeralPubKey (INTL-06(a))'],
+              ['swap-metadata', 'Corrupt View Tag (metadata)'],
+              ['swap-scheme', 'Mutate schemeId (1 → 2)'],
+              ['skip-announcement', 'Skip Announcement via relay()'],
+              ['strip-commitment', 'Strip 32B Commitment'],
+              ['honest', 'Honest Bound Stealth Relay'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`btn ${labAttack === id ? (id === 'honest' ? 'btn--deposit' : 'btn--danger') : ''}`}
+              aria-pressed={labAttack === id}
+              onClick={() => handleRunLabAttack(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid-2">
+          <div className="ctx-card">
+            <div className="btn-row">
+              <span className="badge badge--danger">Upstream PrivacyPoolRelay (128B Plain)</span>
+              <span className={`badge ${labResult.upstreamOutcome.fundsLocked ? 'badge--danger' : 'badge--deposit'}`}>
+                {labResult.upstreamOutcome.fundsLocked
+                  ? 'ACCEPTED — FUNDS UNDISCOVERABLE'
+                  : labResult.upstreamOutcome.accepted
+                    ? 'ACCEPTED'
+                    : 'REVERTED'}
+              </span>
+            </div>
+            <p className="field-hint mt-sm">{labResult.description}</p>
+            <div className={`callout ${labResult.upstreamOutcome.fundsLocked ? 'callout--danger' : 'callout--deposit'}`}>
+              {labResult.upstreamOutcome.summary}
+            </div>
+            <dl className="kv-list">
+              <dt>Committed Hash (in Proof Context)</dt>
+              <dd className="mono">{labResult.committedHash}</dd>
+              <dt>Submitted Announcement Hash</dt>
+              <dd className="mono">{labResult.submittedHash ?? 'NONE (called plain relay())'}</dd>
+            </dl>
+          </div>
+
+          <div className="ctx-card ctx-card--deposit">
+            <div className="btn-row">
+              <span className="badge badge--deposit">Twofold PR #10 PrivacyPoolRelayBound (160B)</span>
+              <span className={`badge ${labResult.twofoldPr10Outcome.accepted ? 'badge--deposit' : 'badge--spend'}`}>
+                {labResult.twofoldPr10Outcome.accepted
+                  ? 'VERIFIED & ANNOUNCED'
+                  : `BLOCKED (${labResult.twofoldPr10Outcome.errorSignature})`}
+              </span>
+            </div>
+            <div className={`callout ${labResult.twofoldPr10Outcome.accepted ? 'callout--deposit' : 'callout--spend'} mt-sm`}>
+              <strong>{labResult.title}:</strong> {labResult.twofoldPr10Outcome.detail}
+            </div>
+            <dl className="kv-list">
+              <dt>Receiver Funds Locked?</dt>
+              <dd className="mono">
+                <strong>{labResult.twofoldPr10Outcome.fundsLocked ? 'YES' : 'NO (Protected)'}</strong> · Nullifier spent:{' '}
+                {String(labResult.twofoldPr10Outcome.nullifierSpent)}
+              </dd>
+              <dt>Revert Selector</dt>
+              <dd className="mono">
+                {labResult.twofoldPr10Outcome.errorSelector ?? 'None (success)'} (NotBound{' '}
+                {PR10_ERROR_SELECTORS.announcementNotBound} / Required {PR10_ERROR_SELECTORS.announcementRequired})
+              </dd>
+              <dt>Live Chain-97 Contract</dt>
+              <dd className="mono">
+                {PR10_LIVE_PROOF.contractAddress} ({PR10_LIVE_PROOF.sourcifyMatch})
+              </dd>
+              <dt>Live Chain-97 Bound Tx</dt>
+              <dd className="mono">{PR10_LIVE_PROOF.boundRelayTxHash}</dd>
+            </dl>
+          </div>
         </div>
       </div>
     </section>

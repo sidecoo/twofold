@@ -38,6 +38,11 @@ import type { ContextRole, TunnelContext } from '../../nym-transport/src/index.b
 
 import { checkLocalApprovalStatus, type LocalApprovalResult } from './approval.ts';
 import {
+  checkPr10RelayCall,
+  decodePayoutData,
+  encodeBoundPayoutData,
+} from './announcement-binding.ts';
+import {
   ContextRoleError,
   ExitIpCollisionError,
   ReadOnlyWalletError,
@@ -251,6 +256,8 @@ export interface CreateTwofoldWalletOptions {
   readonly onShapeRecorded?: (record: SpendShapeRecord) => void;
   /** Optional logger for mirror operational summaries (counts/ranges only). */
   readonly mirrorLogger?: (line: string) => void;
+  /** Optional pre-fetched public ASP EventSnapshot for snapshot-seeded mainnet mirrors (verified on-chain via tunnel). */
+  readonly preloadedSnapshot?: import('@0xbow/privacy-pools-v2-sdk').EventSnapshot;
   /** Exit IPs previously used by the opposite role (deposit vs spend); colliding operations fail closed (RT-12). */
   readonly forbiddenExitIps?: ReadonlySet<string> | readonly string[];
   /** Label of the opposite role for ExitIpCollisionError messages (default: opposite of `role`). */
@@ -492,6 +499,8 @@ export class TwofoldWallet {
       deploymentBlock: profile.deploymentBlock,
       epochBlocks: profile.epochBlocks,
       maxLogRange: profile.epochBlocks < 10_000n ? profile.epochBlocks : 10_000n,
+      seedFromSnapshot: profile.seedFromSnapshot,
+      preloadedSnapshot: options.preloadedSnapshot,
       upstream: upstreamRpc,
       asp: rawAsp,
       store: options.mirrorStore ?? new MemoryStore(),
@@ -557,6 +566,11 @@ export class TwofoldWallet {
     }
 
     const protocolKeys = options.protocolKeys ?? (await deriveTwofoldKeys(options.signer, profile.chainId));
+    mirror.registerLocalAuthHint(
+      options.signer.address,
+      BigInt(protocolKeys.privateNullifyingKey),
+      BigInt(protocolKeys.privateRevocableKey),
+    );
 
     // At-rest encryption on: derive an ephemeral passphrase from the viewing key if caller did not supply one.
     const passphrase =
@@ -1054,6 +1068,12 @@ export class TwofoldWallet {
    * for `recipient`, proves a relayed withdrawal paying that stealth address, and submits it
    * via `RelayerInteractor.relayWithAnnounce` so the withdrawal and ERC-5564 Announcement land
    * atomically in the same transaction.
+   *
+   * When `bindAnnouncement` is `true`, Twofold fails closed unless:
+   *  1. If `expectedBoundProcessor` is provided, `relayerInfo.processorAddress` matches it;
+   *  2. The relayer's signed `feeCommitment.data` is a 160-byte PR #10 payload whose trailing
+   *     32-byte commitment matches `keccak256(abi.encode(announcement))` (never mutating a
+   *     relayer-signed 128-byte commitment or falsely reporting `announcementBound: true`).
    */
   async stealthPay(args: {
     recipient: RecipientIdentifier;
@@ -1063,11 +1083,25 @@ export class TwofoldWallet {
     extraGas?: boolean;
     maxRelayFeeBps?: number;
     allowHighRelayFee?: boolean;
-  }): Promise<StealthPayResult> {
+    /** Opt-in fail-closed check requiring a PR #10 160-byte relayer-signed announcement commitment. */
+    bindAnnouncement?: boolean;
+    /** Optional expected PrivacyPoolRelayBound processor address when `bindAnnouncement: true`. */
+    expectedBoundProcessor?: Address;
+  }): Promise<StealthPayResult & { announcementBound?: boolean; announcementHash?: Hex }> {
     const { session, relayerInfo, relayerHandle } = this.assertWritable('stealthPay', 'spend');
     await this.assertExitIsolation();
     const tokenId = args.tokenId ?? (NATIVE_ASSET_ADDRESS as Address);
     const inputs = await this.resolveSpendInputs(tokenId, args.amount, args.inputCommitments);
+
+    if (
+      args.bindAnnouncement &&
+      args.expectedBoundProcessor &&
+      relayerInfo!.processorAddress.toLowerCase() !== args.expectedBoundProcessor.toLowerCase()
+    ) {
+      throw new TwofoldCoreError(
+        `PR #10 bound stealth payment refused: relayer processor ${relayerInfo!.processorAddress} does not match expected PrivacyPoolRelayBound ${args.expectedBoundProcessor}`,
+      );
+    }
 
     const target = deriveStealthPaymentTarget(args.recipient);
     const quote = await relayerHandle.interactor.getWithdrawalQuote(relayerInfo!, {
@@ -1085,6 +1119,35 @@ export class TwofoldWallet {
       defaultMaxRelayFeeBps: this.defaultMaxRelayFeeBps ?? DEFAULT_MAX_RELAY_FEE_BPS,
       allowHighRelayFee: args.allowHighRelayFee,
     });
+
+    let announcementBound = false;
+    let announcementHash: Hex | undefined;
+    if (args.bindAnnouncement) {
+      const boundAnn = {
+        schemeId: BigInt(target.announcementFields.schemeId),
+        stealthAddress: target.stealthAddress,
+        ephemeralPubKey: target.announcementFields.ephemeralPubKey,
+        metadata: target.announcementFields.metadata,
+      };
+      const decoded = decodePayoutData(quote.feeCommitment.data as Hex);
+      if (!decoded.announcementHash) {
+        throw new TwofoldCoreError(
+          'PR #10 bound stealth payment refused: relayer returned a legacy 128-byte quote without a signed 160-byte announcement commitment (upgrade relayer to PR #10 or submit directly to PrivacyPoolRelayBound)',
+        );
+      }
+      const expected = encodeBoundPayoutData(decoded.payout, boundAnn);
+      const check = checkPr10RelayCall({
+        fn: 'relayAndAnnounce',
+        proofData: expected.data,
+        submittedData: quote.feeCommitment.data as Hex,
+        announcement: boundAnn,
+      });
+      if (!check.accepted) {
+        throw new TwofoldCoreError(`PR #10 announcement binding check failed: ${check.detail}`);
+      }
+      announcementBound = true;
+      announcementHash = decoded.announcementHash;
+    }
 
     const receipt: TxReceipt = await relayerHandle.withPendingAnnouncement(
       target.announcementFields,
@@ -1122,6 +1185,8 @@ export class TwofoldWallet {
       amount: args.amount,
       relayerFee: quote.feeAmount,
       shape,
+      announcementBound,
+      ...(announcementHash ? { announcementHash } : {}),
     };
   }
 

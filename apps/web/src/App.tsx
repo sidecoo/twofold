@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { HeaderBar, type OperatingMode, type PrimarySection } from './components/HeaderBar.tsx';
 import { PrivacyPoolsPanel } from './components/PrivacyPoolsPanel.tsx';
 import { ReceiptAuditorPanel } from './components/ReceiptAuditorPanel.tsx';
+import { MainnetWatchPanel } from './components/MainnetWatchPanel.tsx';
 import { VisibilityEvidencePanel } from './components/VisibilityEvidencePanel.tsx';
 import {
   BSC_MAINNET_READONLY_PROFILE,
@@ -126,7 +127,7 @@ export function App() {
         {mode === 'mainnet-readonly' && (
           <div className="mode-banner mode-banner--mainnet" role="note">
             <span>
-              <strong>BNB Mainnet Read-Only (Chain 56):</strong> Observing 0xbow Privacy Pools v2 live pool (<code>0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed</code>, {MAINNET_AUDIT.deposits} / {MAINNET_AUDIT.withdrawals} / {MAINNET_AUDIT.ragequits} deposits/withdrawals/ragequits, {MAINNET_AUDIT.relayerSignerSharePct.toFixed(1)}% relayer share). Zero keys, zero funds moved.
+              <strong>BNB Mainnet Read-Only Inspector (Chain 56):</strong> Observing 0xbow Privacy Pools v2 live pool (<code>0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed</code>, {MAINNET_AUDIT.deposits} / {MAINNET_AUDIT.withdrawals} / {MAINNET_AUDIT.ragequits} deposits/withdrawals/ragequits, {MAINNET_AUDIT.relayerSignerSharePct.toFixed(1)}% relayer share). Zero keys loaded in browser (live BSC Mainnet Nym proof executed via <code>@twofold/core</code>).
             </span>
             <span className="badge badge--mainnet">Mainnet Read-Only · 0 Funds</span>
           </div>
@@ -188,6 +189,7 @@ export function App() {
                 </ul>
               )}
             </section>
+            <MainnetWatchPanel />
             <VisibilityEvidencePanel />
           </>
         )}

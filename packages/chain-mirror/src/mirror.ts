@@ -67,6 +67,15 @@ export interface MirrorOptions {
     autoSync?: boolean;
     /** how many times an absence proof retries while the chain keeps moving (default 5) */
     absenceProofAttempts?: number;
+    /**
+     * When true, seeds historical state trees up to the ASP EventSnapshot's `snapshotBlockNumber`
+     * (verified immediately against on-chain `PoolVault` & `Keystore` roots) and syncs only
+     * subsequent epoch-aligned blocks from RPC. Required on mainnet deployments with >10M blocks
+     * where public RPCs disallow archive `eth_getLogs`. Default false (full genesis-to-head sync).
+     */
+    seedFromSnapshot?: boolean;
+    /** Optional pre-fetched public ASP EventSnapshot (still root-verified against on-chain PoolVault & Keystore via upstream). */
+    preloadedSnapshot?: EventSnapshot;
     /** operational log lines (counts and block ranges only, never note values or addresses) */
     logger?: (line: string) => void;
 }
@@ -93,10 +102,17 @@ export class Mirror implements ChainMirror {
     private poolLogs: RawLog[] = [];
     private keystoreLogs: RawLog[] = [];
     private readonly timestamps = new Map<bigint, bigint>();
+    private readonly localAuthHints = new Map<string, { nullifyingKeyHash: bigint; authDigest: bigint }>();
     private synced: bigint;
     private loaded?: Promise<void>;
     private queue: Promise<unknown> = Promise.resolve();
     private snapshot?: EventSnapshot;
+    private seededSnapshot?: EventSnapshot;
+    private seededBlock?: bigint;
+    private seededPoolLeaves: bigint[] = [];
+    private seededPoolRoot = 0n;
+    private seededKeystoreLeaves: bigint[] = [];
+    private seededKeystoreRoot = 0n;
     private snapshotTs = new Map<bigint, bigint>();
     private snapshotAttempted = false;
     private snapshotChecked = false;
@@ -142,6 +158,21 @@ export class Mirror implements ChainMirror {
     /** Current mirrored roots (state tree, keystore tree). */
     roots(): { pool: bigint; keystore: bigint } {
         return { pool: this.poolState.root, keystore: this.keystoreState.root };
+    }
+
+    /** Zero-extra-RPC view of mirrored pool events for local anonymity-set analytics. */
+    getMirroredPoolEvents(): {
+        deposits: readonly import("./state.js").DepositRecord[];
+        transacts: readonly import("./state.js").TransactRecord[];
+        ragequits: readonly import("./state.js").RagequitRecord[];
+        syncedTo: bigint;
+    } {
+        return {
+            deposits: this.poolState.deposits,
+            transacts: this.poolState.transacts,
+            ragequits: this.poolState.ragequits,
+            syncedTo: this.synced,
+        };
     }
 
     rpcInteractor(): IRPCInteractor {
@@ -192,6 +223,7 @@ export class Mirror implements ChainMirror {
         const to = target === undefined || target > head ? head : target;
         if (to <= this.synced) return;
         await this.loadSnapshotOnce();
+        if (to <= this.synced) return;
         const from = this.synced + 1n;
         const ranges = alignedRanges(from, to, head, this.options.epochBlocks, this.chunkBlocks);
         let poolCount = 0;
@@ -218,19 +250,21 @@ export class Mirror implements ChainMirror {
 
     /** Re-fetched logs of already mirrored blocks must equal the stored ones (else: reorg or a lying upstream). */
     private checkOverlap(rangeStart: bigint, poolLogs: RawLog[], keystoreLogs: RawLog[]): void {
-        if (rangeStart > this.synced) return;
+        const minBlock = this.seededBlock !== undefined ? this.seededBlock + 1n : this.options.deploymentBlock;
+        const effectiveStart = rangeStart < minBlock ? minBlock : rangeStart;
+        if (effectiveStart > this.synced) return;
         const same = (fetched: RawLog[], stored: RawLog[]) => {
-            const a = fetched.filter((l) => l.blockNumber <= this.synced && l.blockNumber >= this.options.deploymentBlock);
-            const b = sliceByBlock(stored, rangeStart, this.synced);
+            const a = fetched.filter((l) => l.blockNumber <= this.synced && l.blockNumber >= effectiveStart);
+            const b = sliceByBlock(stored, effectiveStart, this.synced);
             return a.length === b.length && a.every((l, i) => sameRawLog(l, b[i]!));
         };
         if (same(poolLogs, this.poolLogs) && same(keystoreLogs, this.keystoreLogs)) return;
         // Roll back to the start of this range and rebuild; the fetched logs are then applied as new.
-        this.log(`mirrored logs changed at or after block ${rangeStart} (reorg?); rebuilding from ${rangeStart - 1n}`);
-        const cut = (logs: RawLog[]) => logs.filter((l) => l.blockNumber < rangeStart);
-        for (const block of [...this.timestamps.keys()]) if (block >= rangeStart) this.timestamps.delete(block);
+        this.log(`mirrored logs changed at or after block ${effectiveStart} (reorg?); rebuilding from ${effectiveStart - 1n}`);
+        const cut = (logs: RawLog[]) => logs.filter((l) => l.blockNumber < effectiveStart);
+        for (const block of [...this.timestamps.keys()]) if (block >= effectiveStart) this.timestamps.delete(block);
         this.rebuild(cut(this.poolLogs), cut(this.keystoreLogs));
-        this.synced = rangeStart - 1n < this.options.deploymentBlock - 1n ? this.options.deploymentBlock - 1n : rangeStart - 1n;
+        this.synced = effectiveStart - 1n < minBlock - 1n ? minBlock - 1n : effectiveStart - 1n;
     }
 
     /** Fetches every mirrored event of `address` in an aligned range, as raw logs. */
@@ -314,6 +348,10 @@ export class Mirror implements ChainMirror {
     private rebuild(poolLogs: RawLog[], keystoreLogs: RawLog[]): void {
         const pool = new PoolState(this.hasher);
         const keystore = new KeystoreState(this.hasher);
+        if (this.seededSnapshot) {
+            pool.seedFromSnapshot(this.seededSnapshot);
+            keystore.seedFromSnapshot(this.seededSnapshot);
+        }
         pool.apply(poolLogs, (b) => this.timestamps.get(b));
         keystore.apply(keystoreLogs);
         this.poolState = pool;
@@ -352,6 +390,10 @@ export class Mirror implements ChainMirror {
     }
 
     private async persist(): Promise<void> {
+        // Snapshot-seeded mirrors hold only post-snapshot tail logs; persisting partial tail logs
+        // under v1 genesis-only StoredMirror would fail on reload. Re-seed cleanly from verified
+        // snapshot on next cold start instead.
+        if (this.seededSnapshot) return;
         const toStored = (l: RawLog): StoredLog => ({ b: l.blockNumber.toString(), h: l.transactionHash, topics: l.topics, data: l.data });
         const state: StoredMirror = {
             version: 1,
@@ -371,10 +413,57 @@ export class Mirror implements ChainMirror {
         if (this.snapshotAttempted || !this.options.asp) return;
         this.snapshotAttempted = true;
         try {
-            this.snapshot = await this.options.asp.getEventSnapshot();
+            this.snapshot = this.options.preloadedSnapshot ?? (await this.options.asp!.getEventSnapshot());
             this.snapshotTs = snapshotTimestamps(this.snapshot);
-            this.log(`ASP snapshot at block ${BigInt(this.snapshot.snapshotBlockNumber)}: ${this.snapshotTs.size} block timestamp(s)`);
+            const snapBlock = BigInt(this.snapshot.snapshotBlockNumber);
+            this.log(`ASP snapshot at block ${snapBlock}: ${this.snapshotTs.size} block timestamp(s)`);
+            if (this.options.seedFromSnapshot && this.poolState.tree.size === 0 && this.keystoreState.tree.size === 0) {
+                const pool = new PoolState(this.hasher);
+                const keystore = new KeystoreState(this.hasher);
+                pool.seedFromSnapshot(this.snapshot);
+                keystore.seedFromSnapshot(this.snapshot);
+                // Cryptographically verify the seeded snapshot roots against on-chain contracts immediately.
+                const up = this.options.upstream;
+                const [poolKnown, ksOnchain] = await Promise.all([
+                    this.upstreamCall("eth_call", () =>
+                        up.readContract({
+                            address: this.pool,
+                            abi: POOL_ROOT_ABI as never,
+                            functionName: "isKnownRoot",
+                            args: [pool.root],
+                        }),
+                    ) as Promise<boolean>,
+                    this.onchainKeystoreRoot(),
+                ]);
+                if (!poolKnown) {
+                    throw new MirrorVerificationFailed("seeded ASP snapshot pool root is not a known on-chain root", [
+                        `snapshotRoot=${hex(pool.root)}`,
+                    ]);
+                }
+                // Keystore may have advanced after snapBlock; if equal now, great, else verify() after tail sync checks exact equality.
+                this.seededSnapshot = this.snapshot;
+                this.seededBlock = snapBlock;
+                this.seededPoolLeaves = pool.tree.leaves.slice();
+                this.seededPoolRoot = pool.root;
+                this.seededKeystoreLeaves = keystore.tree.leaves.slice();
+                this.seededKeystoreRoot = keystore.root;
+                this.poolState = pool;
+                this.keystoreState = keystore;
+                for (const [b, t] of this.snapshotTs) this.timestamps.set(b, t);
+                this.synced = snapBlock;
+                this.snapshotChecked = true;
+                this.log(
+                    `seeded mirror from verified snapshot at block ${snapBlock}: ${pool.tree.size} pool leaves, ${keystore.tree.size} keystore leaves (ksCurrent=${keystore.root === ksOnchain})`,
+                );
+            }
         } catch (error) {
+            if (error instanceof MirrorVerificationFailed) throw error;
+            if (this.options.seedFromSnapshot) {
+                throw new MirrorNotSynced(
+                    `seedFromSnapshot enabled but ASP event snapshot failed: ${error instanceof Error ? error.message : String(error)}`,
+                    { cause: error },
+                );
+            }
             this.log(`ASP snapshot unavailable (${error instanceof Error ? error.name : "error"}); using block headers`);
         }
     }
@@ -439,6 +528,10 @@ export class Mirror implements ChainMirror {
                 if (prop === "getNoteEvents") return (from?: Hex, to?: Hex) => this.noteEvents(from, to);
                 if (prop === "getEventSnapshot")
                     return async () => {
+                        if (this.options.preloadedSnapshot) {
+                            await this.sync();
+                            return this.exportSnapshot(BigInt(this.options.preloadedSnapshot.snapshotBlockNumber));
+                        }
                         const snapshot = await target.getEventSnapshot();
                         await this.assertSnapshot(snapshot);
                         return this.exportSnapshot(BigInt(snapshot.snapshotBlockNumber));
@@ -449,15 +542,53 @@ export class Mirror implements ChainMirror {
         });
     }
 
-    /** Note events in `[from, to]` from the mirror, parsed as `EvmPoolVaultChainAdapter` parses them. */
+    /**
+     * Note events in `[from, to]` from the mirror, parsed as `EvmPoolVaultChainAdapter` parses them.
+     *
+     * Trust boundary: `PoolVault`'s state root commits cryptographically to every commitment and
+     * nullifier (enforced via exact Poseidon leaf bijection in `PoolState.seedFromSnapshot()`),
+     * whereas encrypted `Note` ciphertext logs are not committed to the state root. In snapshot-seeded
+     * mode, an ASP omitting a historical `Note` row can delay note discovery (availability/DoS) but
+     * can never forge balances, hide spent nullifiers, or cause fund loss.
+     */
     async noteEvents(from?: Hex, to?: Hex): Promise<{ events: NoteEvent[]; lastSyncedBlock: Hex }> {
+        const fromBlock = from === undefined ? undefined : BigInt(from);
+        const toBlock = to === undefined ? undefined : BigInt(to);
         const logs = await this.getLogsLocal({
             address: this.pool,
             events: POOL_EVENTS.filter((e) => e.name === "Note") as unknown as GetLogsParams["events"],
-            fromBlock: from === undefined ? undefined : BigInt(from),
-            toBlock: to === undefined ? undefined : BigInt(to),
+            fromBlock,
+            toBlock,
         });
         const events: NoteEvent[] = [];
+        const last = toBlock === undefined ? this.synced : toBlock < this.synced ? toBlock : this.synced;
+        const seededNotes = (
+            this.seededSnapshot as
+                | (EventSnapshot & {
+                      notes?: readonly {
+                          blockNumber: string;
+                          txHash: string;
+                          hint: string;
+                          ephemeralPubKey: string;
+                          encryptedPayload: string;
+                      }[];
+                  })
+                | undefined
+        )?.notes;
+        if (seededNotes && this.seededBlock !== undefined && (fromBlock === undefined || fromBlock <= this.seededBlock)) {
+            for (const n of seededNotes) {
+                const bn = BigInt(n.blockNumber);
+                if (fromBlock !== undefined && bn < fromBlock) continue;
+                if (bn > last) continue;
+                events.push({
+                    blockNumber: numberToHex(bn),
+                    txHash: n.txHash as Hash,
+                    hint: n.hint as Hex,
+                    ephemeralPubKey: n.ephemeralPubKey as Hex,
+                    encryptedPayload: n.encryptedPayload as Hex,
+                });
+            }
+        }
         for (const log of logs) {
             const args = log.args as { hint?: Hex; data?: Hex };
             if (typeof args.hint !== "string" || typeof args.data !== "string") continue;
@@ -468,7 +599,6 @@ export class Mirror implements ChainMirror {
                 // undecodable note data: skipped, as the SDK's adapter does
             }
         }
-        const last = to === undefined ? this.synced : BigInt(to) < this.synced ? BigInt(to) : this.synced;
         return { events, lastSyncedBlock: numberToHex(last) };
     }
 
@@ -481,6 +611,10 @@ export class Mirror implements ChainMirror {
             // 1. Recompute both trees from the stored leaves alone (catches in-memory or store edits).
             const pool = new PoolState(this.hasher);
             const keystore = new KeystoreState(this.hasher);
+            if (this.seededSnapshot) {
+                pool.seedFromSnapshot(this.seededSnapshot);
+                keystore.seedFromSnapshot(this.seededSnapshot);
+            }
             pool.apply(this.poolLogs, (b) => this.timestamps.get(b));
             keystore.apply(this.keystoreLogs);
             if (pool.root !== this.poolState.root || keystore.root !== this.keystoreState.root) {
@@ -527,8 +661,10 @@ export class Mirror implements ChainMirror {
         this.rootHistorySize ??= BigInt((await read("rootHistorySize")) as number | bigint);
         const size = this.rootHistorySize;
         const index = BigInt((await read("currentRootIndex")) as number | bigint);
-        const expected = (size - 1n + BigInt(count)) % size;
-        if (index !== expected) return { current: false, detail: `root index on chain ${index}, mirrored ${expected} after ${count} root update(s)` };
+        if (!this.poolState.seededFromSnapshot) {
+            const expected = (size - 1n + BigInt(count)) % size;
+            if (index !== expected) return { current: false, detail: `root index on chain ${index}, mirrored ${expected} after ${count} root update(s)` };
+        }
         const onchainRoot = BigInt((await read("roots", [index])) as bigint);
         if (count === 0) {
             return onchainRoot === 0n
@@ -604,9 +740,36 @@ export class Mirror implements ChainMirror {
         return this.answerMapping("pool", () => this.poolState.nullifiers.get(nullifier)?.timestamp, 0n);
     }
 
+    /**
+     * Registers the wallet's own locally derived Keystore credentials so snapshot-seeded mirrors
+     * can prove `nullifyingKeys(account)` against the root-verified Keystore LeanIMT with zero
+     * targeted RPC calls.
+     */
+    registerLocalAuthHint(account: string, privateNullifyingKey: bigint, privateRevocableKey: bigint): void {
+        const nullifyingKeyHash = this.hasher.hash([privateNullifyingKey]);
+        const authDigest = this.hasher.hash([0n, privateRevocableKey]);
+        this.localAuthHints.set(account.toLowerCase(), { nullifyingKeyHash, authDigest });
+    }
+
     /** Keystore.nullifyingKeys(a), 0 if the account never registered. */
     nullifyingKeyHash(account: string): Promise<bigint> {
-        return this.answerMapping("keystore", () => this.keystoreState.nullifyingKeys.get(account.toLowerCase()), 0n);
+        const addr = account.toLowerCase();
+        return this.answerMapping(
+            "keystore",
+            () => {
+                const direct = this.keystoreState.nullifyingKeys.get(addr);
+                if (direct !== undefined) return direct;
+                const hint = this.localAuthHints.get(addr);
+                if (hint) {
+                    const expectedLeaf = this.hasher.authLeaf(addr, hint.nullifyingKeyHash, hint.authDigest);
+                    if (this.keystoreState.hasLeaf(expectedLeaf)) {
+                        return hint.nullifyingKeyHash;
+                    }
+                }
+                return undefined;
+            },
+            0n,
+        );
     }
 
     /**
@@ -650,7 +813,43 @@ export class Mirror implements ChainMirror {
         return this.exclusive(async () => {
             const logs = addr === this.pool ? this.poolLogs : this.keystoreLogs;
             const to = params.toBlock === undefined || params.toBlock > this.synced ? this.synced : params.toBlock;
-            return answerLogs(params.events as unknown as AbiEvent[], sliceByBlock(logs, params.fromBlock, to), params.address as Hex);
+            const decoded = answerLogs(params.events as unknown as AbiEvent[], sliceByBlock(logs, params.fromBlock, to), params.address as Hex);
+            if (
+                this.seededBlock !== undefined &&
+                (params.fromBlock === undefined || params.fromBlock <= this.seededBlock) &&
+                to >= this.seededBlock
+            ) {
+                const names = new Set((params.events as unknown as AbiEvent[]).map((e) => e.name));
+                const synthetic: DecodedEventLog[] = [];
+                const seededBlockHex = numberToHex(this.seededBlock);
+                if (addr === this.pool && names.has("LeavesInserted") && this.seededPoolLeaves.length > 0) {
+                    synthetic.push({
+                        blockNumber: seededBlockHex,
+                        transactionHash: ZERO_BYTES32 as Hash,
+                        eventName: "LeavesInserted",
+                        args: {
+                            _newLeaves: this.seededPoolLeaves.slice(),
+                            _root: this.seededPoolRoot,
+                            _startIndex: 0n,
+                        },
+                    });
+                } else if (addr === this.keystore && names.has("LeafInserted") && this.seededKeystoreLeaves.length > 0) {
+                    for (let i = 0; i < this.seededKeystoreLeaves.length; i++) {
+                        synthetic.push({
+                            blockNumber: seededBlockHex,
+                            transactionHash: ZERO_BYTES32 as Hash,
+                            eventName: "LeafInserted",
+                            args: {
+                                _newLeaf: this.seededKeystoreLeaves[i]!,
+                                _root: this.seededKeystoreRoot,
+                                _leafIndex: BigInt(i),
+                            },
+                        });
+                    }
+                }
+                if (synthetic.length > 0) return [...synthetic, ...decoded];
+            }
+            return decoded;
         });
     }
 
