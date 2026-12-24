@@ -31,6 +31,10 @@ jobs:
           npm run typecheck
           npm test
 
+      - name: Install infra/chain97 dependencies
+        working-directory: infra/chain97
+        run: npm ci
+
       - name: Install & test packages/chain-mirror
         working-directory: packages/chain-mirror
         run: |
