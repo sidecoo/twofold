@@ -25,8 +25,8 @@
       },
       "vkey": {
         "path": "deposit/groth16_vkey.json",
-        "bytes": 3849,
-        "sha256": "e4dc08cafe1aee2dd33eade9dd438f6ba041903d9f12aa08ebcf17e14467ac4d"
+        "bytes": 3741,
+        "sha256": "923f71ca381d6f8ee07c18807f738c4b2617494388efc4b1f914c3253f01da86"
       }
     },
     "ragequit": {
@@ -48,8 +48,8 @@
       },
       "vkey": {
         "path": "ragequit/groth16_vkey.json",
-        "bytes": 4458,
-        "sha256": "3bd709b35c387e845e30e7896dc8e4ac9708431ac1566606fc49cdd41641013b"
+        "bytes": 4335,
+        "sha256": "ea987f112952f0eda4acd5cfe76ea6a3e8114467b1159207b1aedd8b1c631913"
       }
     },
     "transact_1x1": {
@@ -71,8 +71,8 @@
       },
       "vkey": {
         "path": "transact_1x1/groth16_vkey.json",
-        "bytes": 4656,
-        "sha256": "2614e1ce5a5345c07b896fe65419396481053b7b5c2827e7e67938f8b33ff662"
+        "bytes": 4528,
+        "sha256": "6541ab63bd3859452637989aabfc62949b94952bcdc9dd70ef1d38a4e838c155"
       }
     },
     "transact_1x2": {
@@ -94,8 +94,8 @@
       },
       "vkey": {
         "path": "transact_1x2/groth16_vkey.json",
-        "bytes": 4853,
-        "sha256": "48673016eab7b6cbada6448469e3bc8cf6419254d3c6abd284585e95486f6313"
+        "bytes": 4720,
+        "sha256": "9d272d508ac04695a99cd89fa93e5fcc979fb8ad9a8db919ea28afd3de7e277e"
       }
     },
     "transact_2x1": {
@@ -122,8 +122,8 @@
       },
       "vkey": {
         "path": "transact_2x1/groth16_vkey.json",
-        "bytes": 4857,
-        "sha256": "044c1360d110e72c2ec0c1a8a64c6b7783881e06b89ef08d2b4123fb5a2c7857"
+        "bytes": 4724,
+        "sha256": "eac99f1b7cdf1ee7949a6288151278565af02ee14cec10f0f16ed9aa59302781"
       }
     },
     "transact_2x2": {
@@ -150,8 +150,8 @@
       },
       "vkey": {
         "path": "transact_2x2/groth16_vkey.json",
-        "bytes": 5059,
-        "sha256": "ea84de7a2b30c13503cd5f8238e57744b8c649a74385d4a2c1b0f19c598ca37a"
+        "bytes": 4921,
+        "sha256": "71f00aab9752367a94373831c17e8227dd538dfb1bbc3226d5fa0359746a0f32"
       }
     }
   },
