@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import { ReceiptAuditorPanel } from '../src/components/ReceiptAuditorPanel.tsx';
 import { exportPaymentReceipt, NATIVE_ASSET_ADDRESS } from '../src/lib/core-bridge.ts';
@@ -35,12 +35,17 @@ function mountApp(): HTMLDivElement {
 }
 
 describe('Twofold Privacy Pools v2 Web Wallet UI (v4 Wallet-First)', () => {
-  it('boots directly into BSC Testnet Live Wallet with 4 consumer flows and NO Nym exit-IP top ribbon', () => {
+  it('boots directly into BSC Testnet Live Wallet with 0.0000 tBNB honest balance, 4 consumer flows, and NO Nym exit-IP top ribbon', () => {
     const container = mountApp();
     expect(container.textContent).toContain('Privacy Pools v2 Wallet — Private Payments, Swaps & Yield');
     expect(container.textContent).toContain('BSC Testnet Live (Chain 97)');
     expect(container.textContent).toContain('1-Click Free Testnet tBNB (Faucet)');
-    expect(container.textContent).toContain('Shielded Pool Balance');
+    expect(container.textContent).toContain('Shielded Pool Balance (Private)');
+    // Honest initial live balance: 0.0000 tBNB (0 active notes), NEVER hardcoded 0.1500 tBNB I1 fork balance
+    expect(container.textContent).toContain('0.0000 tBNB');
+    expect(container.textContent).toContain('0 active note(s)');
+    expect(container.textContent).not.toContain('0.1500 tBNB');
+    expect(container.textContent).not.toContain('3 active note(s)');
 
     // No top Nym Transport / Exit IP ribbon on initial canvas; network privacy lives in closed optional <details> drawer
     expect(container.querySelector('.context-ribbon')).toBeNull();
@@ -58,12 +63,13 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v4 Wallet-First)', () => {
       '4. Withdraw & Privacy Guard',
     ]);
 
-    // Flow 2: Private Send & Stealth (incl. PR #10 proof-context protection)
+    // Flow 2: Private Send & Stealth (0 spends in live mode + PR #10 proof-context protection)
     const sendTab = container.querySelector('#pp-tab-send') as HTMLButtonElement | null;
     expect(sendTab).toBeTruthy();
     act(() => {
       sendTab!.click();
     });
+    expect(container.textContent).toContain('0 spends executed in this live session');
     const stealthBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('ERC-5564 Stealth Pay'),
     );
@@ -84,8 +90,19 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v4 Wallet-First)', () => {
     expect(container.textContent).toContain('0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2');
   });
 
-  it('shows 0xbow 3-Habit Privacy Guard, triggers Full-Withdrawal Warning at >=95%, and offers 75% quick-action', () => {
+  it('shows 0xbow 3-Habit Privacy Guard, triggers Full-Withdrawal Warning at >=95% in Recorded Evidence mode, and offers 75% quick-action', () => {
     const container = mountApp();
+    // Switch to Recorded Evidence mode to inspect the 3 recorded I1 notes (0.1500 tBNB)
+    const forkBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Recorded Evidence',
+    );
+    expect(forkBtn).toBeTruthy();
+    act(() => {
+      forkBtn!.click();
+    });
+    expect(container.textContent).toContain('0.1500 tBNB');
+    expect(container.textContent).toContain('3 recorded I1 note(s)');
+
     const wdTab = container.querySelector('#pp-tab-withdraw') as HTMLButtonElement | null;
     expect(wdTab).toBeTruthy();
     act(() => {
@@ -193,10 +210,17 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v4 Wallet-First)', () => {
     expect(rootEl.textContent).toContain('Commitment not found in mirrored PoolVault state tree');
   });
 
-  it('renders /verify PR #10 (INTL-06(a)) Attack Lab, Mainnet Watch k_eff/ETHBEAT/PQAI cards, and SDK 1.2.0 MAX_BATCH=10 planner', () => {
+  it('renders /verify PR #10 (INTL-06(a)) Attack Lab, Mainnet Watch k_eff/ETHBEAT/PQAI cards with clickable BscScan links, and SDK 1.2.0 MAX_BATCH=10 planner', () => {
     const container = mountApp();
 
-    // 1. Withdraw tab SDK 1.2.0 MAX_BATCH = 10 planner
+    // 1. Switch to Recorded Evidence to exercise SDK 1.2.0 MAX_BATCH = 10 planner on the 3 recorded I1 notes
+    const forkBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Recorded Evidence',
+    );
+    expect(forkBtn).toBeTruthy();
+    act(() => {
+      forkBtn!.click();
+    });
     const wdTab = container.querySelector('#pp-tab-withdraw') as HTMLButtonElement | null;
     expect(wdTab).toBeTruthy();
     act(() => {
@@ -239,12 +263,63 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v4 Wallet-First)', () => {
     });
     expect(container.textContent).toContain('VERIFIED & ANNOUNCED');
 
-    // 3. Mainnet & Privacy Watch Panel (live BSC Mainnet proof, k_eff, ETHBEAT, 6 PQAI proxies)
+    // 3. Mainnet & Privacy Watch Panel (live BSC Mainnet proof clickable BscScan links, k_eff, ETHBEAT, 6 PQAI proxies)
     navTo('Mainnet & Privacy');
     expect(container.textContent).toContain('0x60eac2775abfbbed721cbd6fb338037c76c976a3c87a4059f47865875383c12f');
     expect(container.textContent).toContain('0x1bd8000063e890df73d5bf4660843a50ba97ba7c0808b96267851d5cd46907b1');
+    const bscscanLinks = Array.from(container.querySelectorAll('a[href^="https://bscscan.com/tx/"]'));
+    expect(bscscanLinks.length).toBeGreaterThanOrEqual(6);
     expect(container.textContent).toContain('k_nom 242 → k_eff 17');
     expect(container.textContent).toContain('ETHBEAT (2026-12-23)');
     expect(container.textContent).toContain('0xbow BSC Mainnet PQAI Second-Verifier Proxy Watch (6 Official Contracts)');
+  });
+
+  it('verifies live ASP leaves dynamically (any Chain-97 deposit label) and reflects live /rules batch interval', async () => {
+    const liveLeafHex = '0x2095f4a53d18d2e2b58e8b69103f7a4be7d2a732f4830c0279325c618a21f135';
+    const liveLeafDec = BigInt(liveLeafHex).toString(10);
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/rules')) {
+        return new Response(
+          JSON.stringify({
+            batch: { mode: 'demo', intervalSeconds: 120, next: '2026-12-24T20:30:00.000Z', pendingCount: 0 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/association-set/root')) {
+        return new Response(JSON.stringify({ root: '810370357620325541266228865681034975719851586173641461535569268928427392451' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/association-set/leaves')) {
+        return new Response(JSON.stringify({ leaves: [liveLeafDec] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/health')) {
+        return new Response(JSON.stringify({ status: 'ok', published: { leaves: 1 }, faucet: { enabled: true } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+
+    try {
+      const container = mountApp();
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      expect(container.textContent).toContain('2-min testnet batch');
+      expect(container.textContent).not.toContain('Hourly UTC batch');
+      expect(container.textContent).toContain('APPROVED IN VERIFIED SET');
+      expect(container.textContent).toContain(liveLeafDec);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

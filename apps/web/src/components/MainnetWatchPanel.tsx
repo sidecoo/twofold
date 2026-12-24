@@ -59,7 +59,15 @@ export function MainnetWatchPanel() {
             </div>
             <dl className="kv-list mt-sm">
               <dt>0xbow Mainnet Deposit ({MAINNET_LIVE_PROOF.depositAmountBnb})</dt>
-              <dd className="mono">{MAINNET_LIVE_PROOF.depositTxHash}</dd>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.depositTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_LIVE_PROOF.depositTxHash} ↗
+                </a>
+              </dd>
               <dt>Block / Gas</dt>
               <dd className="mono">
                 {MAINNET_LIVE_PROOF.depositBlock.toLocaleString()} · {MAINNET_LIVE_PROOF.depositGasUsed.toLocaleString()} gas · {MAINNET_LIVE_PROOF.depositRouteEntries} Nym route entries
@@ -74,7 +82,15 @@ export function MainnetWatchPanel() {
             </div>
             <dl className="kv-list mt-sm">
               <dt>0xbow Mainnet Relayed Withdraw ({MAINNET_LIVE_PROOF.withdrawAmountBnb})</dt>
-              <dd className="mono">{MAINNET_LIVE_PROOF.withdrawTxHash}</dd>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.withdrawTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_LIVE_PROOF.withdrawTxHash} ↗
+                </a>
+              </dd>
               <dt>Relayer Signer / Fee / Block</dt>
               <dd className="mono">
                 {MAINNET_LIVE_PROOF.withdrawRelayerSender} · fee {MAINNET_LIVE_PROOF.withdrawRelayerFeeBnb} · blk {MAINNET_LIVE_PROOF.withdrawBlock.toLocaleString()}
@@ -94,12 +110,28 @@ export function MainnetWatchPanel() {
                 0xbow Mainnet Yield Deposit ({MAINNET_YIELD_STEALTH_PROOF.yieldDepositInputUsdt} →{' '}
                 {MAINNET_YIELD_STEALTH_PROOF.yieldDepositShares})
               </dt>
-              <dd className="mono">{MAINNET_YIELD_STEALTH_PROOF.yieldDepositTxHash}</dd>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.yieldDepositTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_YIELD_STEALTH_PROOF.yieldDepositTxHash} ↗
+                </a>
+              </dd>
               <dt>
                 0xbow Mainnet Relayed Yield Withdraw ({MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawShares} →{' '}
                 {MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawUsdtOut})
               </dt>
-              <dd className="mono">{MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawTxHash}</dd>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawTxHash} ↗
+                </a>
+              </dd>
               <dt>Blocks / Fee</dt>
               <dd className="mono">
                 dep blk {MAINNET_YIELD_STEALTH_PROOF.yieldDepositBlock.toLocaleString()} · wd blk{' '}
@@ -119,12 +151,26 @@ export function MainnetWatchPanel() {
                 0xbow Mainnet Stealth Withdraw ({MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawAmount} · scheme{' '}
                 {MAINNET_YIELD_STEALTH_PROOF.stealthSchemeId})
               </dt>
-              <dd className="mono">{MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash}</dd>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash} ↗
+                </a>
+              </dd>
               <dt>One-Time Stealth Address / Redeem Proof</dt>
               <dd className="mono">
                 {MAINNET_YIELD_STEALTH_PROOF.stealthAddress} · redeem{' '}
-                {MAINNET_YIELD_STEALTH_PROOF.stealthRedeemTxHash.slice(0, 14)}… · net{' '}
-                {MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.stealthRedeemTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_YIELD_STEALTH_PROOF.stealthRedeemTxHash.slice(0, 14)}… ↗
+                </a>{' '}
+                · net {MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}
               </dd>
             </dl>
           </div>

@@ -23,9 +23,12 @@ export interface LiveAspStatus {
   readonly online: boolean;
   readonly root: string | null;
   readonly leafCount: number;
+  readonly leaves: readonly string[];
   readonly pendingCount: number;
   readonly nextBatchAt: string | null;
   readonly batchHoursUtc: readonly number[];
+  readonly batchIntervalSeconds: number | null;
+  readonly batchLabel: string | null;
   readonly faucetEnabled: boolean;
   readonly faucetDripWei?: string;
   readonly error?: string;
@@ -154,23 +157,40 @@ export async function connectMetaMaskBrowserSession(opts?: {
   };
 }
 
-/** Fetches live ASP health, rules, batch countdown, and latest root from Twofold ASP. */
+/** Fetches the live approved LeanIMT deposit leaf list from Twofold ASP (`/association-set/leaves`). */
+export async function fetchLiveAspLeaves(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl): Promise<string[]> {
+  const base = aspUrl.replace(/\/$/, '');
+  try {
+    const res = await fetch(`${base}/association-set/leaves`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { leaves?: Array<string | number> };
+    return Array.isArray(json.leaves) ? json.leaves.map((l) => String(l)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Fetches live ASP health, rules, batch countdown, leaves, and latest root from Twofold ASP. */
 export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl): Promise<LiveAspStatus> {
   const base = aspUrl.replace(/\/$/, '');
   try {
-    const [rulesRes, rootRes, healthRes] = await Promise.all([
+    const [rulesRes, rootRes, healthRes, leavesRes] = await Promise.all([
       fetch(`${base}/rules`, { cache: 'no-store' }),
       fetch(`${base}/association-set/root`, { cache: 'no-store' }),
       fetch(`${base}/health`, { cache: 'no-store' }),
+      fetch(`${base}/association-set/leaves`, { cache: 'no-store' }).catch(() => null),
     ]);
     if (!rulesRes.ok || !healthRes.ok) {
       return {
         online: false,
         root: null,
         leafCount: 0,
+        leaves: [],
         pendingCount: 0,
         nextBatchAt: null,
         batchHoursUtc: [0, 6, 12, 18],
+        batchIntervalSeconds: null,
+        batchLabel: null,
         faucetEnabled: false,
         error: `ASP returned HTTP ${rulesRes.status}/${healthRes.status}`,
       };
@@ -178,6 +198,8 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
     const rules = (await rulesRes.json()) as {
       batch?: {
         utcHours?: number[];
+        intervalSeconds?: number;
+        label?: string;
         next?: string | null;
         pendingCount?: number;
       };
@@ -195,14 +217,25 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
     const rootJson: { root?: string | null; leafCount?: number; leaves?: number } = rootRes.ok
       ? ((await rootRes.json()) as { root?: string; leafCount?: number; leaves?: number })
       : { root: health.published?.root ?? null, leafCount: health.published?.leaves ?? health.leaves ?? rules.approvedCount ?? 0 };
+    const leavesJson: { leaves?: Array<string | number> } =
+      leavesRes && leavesRes.ok
+        ? ((await leavesRes.json()) as { leaves?: Array<string | number> })
+        : {};
+    const leaves = Array.isArray(leavesJson.leaves) ? leavesJson.leaves.map((l) => String(l)) : [];
 
     return {
       online: true,
       root: rootJson.root ?? health.published?.root ?? null,
-      leafCount: rootJson.leafCount ?? rootJson.leaves ?? health.published?.leaves ?? health.leaves ?? rules.approvedCount ?? 0,
+      leafCount:
+        leaves.length > 0
+          ? leaves.length
+          : (rootJson.leafCount ?? rootJson.leaves ?? health.published?.leaves ?? health.leaves ?? rules.approvedCount ?? 0),
+      leaves,
       pendingCount: rules.batch?.pendingCount ?? health.pendingDeposits ?? rules.pendingCount ?? 0,
       nextBatchAt: rules.batch?.next ?? rules.nextBatchAt ?? null,
       batchHoursUtc: rules.batch?.utcHours ?? rules.batchHoursUtc ?? [0, 6, 12, 18],
+      batchIntervalSeconds: typeof rules.batch?.intervalSeconds === 'number' ? rules.batch.intervalSeconds : null,
+      batchLabel: typeof rules.batch?.label === 'string' ? rules.batch.label : null,
       faucetEnabled: Boolean(health.faucet?.enabled),
       faucetDripWei: health.faucet?.dripWei,
     };
@@ -211,9 +244,12 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
       online: false,
       root: null,
       leafCount: 0,
+      leaves: [],
       pendingCount: 0,
       nextBatchAt: null,
       batchHoursUtc: [0, 6, 12, 18],
+      batchIntervalSeconds: null,
+      batchLabel: null,
       faucetEnabled: false,
       error: err instanceof Error ? err.message : String(err),
     };

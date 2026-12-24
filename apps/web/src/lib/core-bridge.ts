@@ -177,6 +177,7 @@ export type {
   IntL06aAttackId,
   IntL06aSimulationResult,
   MainnetReadonlyOverview,
+  Note,
   PaymentReceiptV1,
   PayoutRouting,
   PqaiWatchReport,
@@ -494,10 +495,10 @@ export async function buildSampleComplianceReceipt(): Promise<{
     toRecipientWallet: DEMO_RECIPIENT_ACCOUNT.address as Address,
     valueWei: parseEther('0.04'),
     amountFormatted: '0.04 tBNB',
-    txHash: '0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635' as Hex,
+    txHash: '0x9291591f73bb22a54b1e4088aa21fc64876e997299a8861399d563b8378f8263' as Hex,
     explorerUrl:
-      'https://testnet.bscscan.com/tx/0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635',
-    memo: 'Twofold Private Payment #402 (Selective Disclosure Audit Sample)',
+      'https://testnet.bscscan.com/tx/0x9291591f73bb22a54b1e4088aa21fc64876e997299a8861399d563b8378f8263',
+    memo: 'Twofold Private Payment #402 (Chain-97 Live Transfer · Offline Poseidon Sample Preimage)',
     label: '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174' as Hex,
     noteSecret: '0x99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbb01' as Hex,
   });

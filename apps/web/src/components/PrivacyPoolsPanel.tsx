@@ -30,6 +30,7 @@ import {
   type BatchWithdrawalPlan,
   type ContextRole,
   type DecodedMockSwapCalldata,
+  type Note,
   type PaymentReceiptV1,
   type SignedPaymentRequest,
   type SpendShapeRecord,
@@ -38,6 +39,7 @@ import {
 import {
   claimTestnetFaucet,
   connectMetaMaskBrowserSession,
+  fetchLiveAspLeaves,
   fetchLiveAspStatus,
   fetchLiveRelayerStatus,
   initEphemeralBrowserSession,
@@ -77,8 +79,49 @@ interface PrivacyPoolsPanelProps {
   onOpenMainnetWatch?: () => void;
 }
 
-function formatCountdown(targetIso: string | null, nowMs: number): string {
-  if (!targetIso) return 'Hourly UTC (00–23h)';
+const RECORDED_I1_ASP_LEAF_HEX =
+  '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174';
+const RECORDED_I1_ASP_LEAF_DEC =
+  '13933418529376280620099527631426241628042429385084338146723850133792074670457';
+const RECORDED_I1_ASP_ROOT_HEX =
+  '0x1ece091117b7a38a374497b9aa4d1e38ac89cde35484f8a4631691cfa8d6a179';
+
+function formatFieldHex(raw: string | null | undefined): string {
+  if (!raw) return RECORDED_I1_ASP_ROOT_HEX;
+  const trimmed = raw.trim();
+  if (/^0x[0-9a-fA-F]+$/.test(trimmed)) return trimmed.toLowerCase();
+  try {
+    return `0x${BigInt(trimmed).toString(16).padStart(64, '0')}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+function normalizeFieldDecimal(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    return BigInt(trimmed).toString(10);
+  } catch {
+    return null;
+  }
+}
+
+function formatBatchCadence(aspStatus: LiveAspStatus | null): string {
+  if (aspStatus?.batchIntervalSeconds && aspStatus.batchIntervalSeconds < 3600) {
+    const mins = Math.max(1, Math.round(aspStatus.batchIntervalSeconds / 60));
+    return `${mins}-min testnet batch`;
+  }
+  return 'Hourly UTC batch';
+}
+
+function formatCountdown(targetIso: string | null, nowMs: number, intervalSec?: number | null): string {
+  if (!targetIso) {
+    if (intervalSec && intervalSec < 3600) {
+      return `${Math.max(1, Math.round(intervalSec / 60))}-min testnet batch`;
+    }
+    return 'Hourly UTC (00–23h)';
+  }
   const diffSec = Math.max(0, Math.floor((Date.parse(targetIso) - nowMs) / 1000));
   const m = Math.floor(diffSec / 60);
   const s = diffSec % 60;
@@ -172,6 +215,8 @@ export function PrivacyPoolsPanel({
       sessionRef.current = s;
       setWalletKind('metamask');
       setWalletAddress(s.address);
+      setLiveNotes([]);
+      setLiveShapeRecords([]);
       const bals = await readChain97PublicBalances(s.address).catch(() => ({ tBnb: '0.0000', mUsd: '0.0000' }));
       setPublicBalances(bals);
       setWalletNotice(
@@ -188,6 +233,8 @@ export function PrivacyPoolsPanel({
     sessionRef.current = s;
     setWalletKind('ephemeral');
     setWalletAddress(s.address);
+    setLiveNotes([]);
+    setLiveShapeRecords([]);
     setPublicBalances({ tBnb: '0.0000', mUsd: '0.0000' });
     setWalletNotice(`Generated fresh in-browser ephemeral Chain-97 wallet ${s.address} (memory-only, wiped on Clear Session or tab close).`);
   };
@@ -196,6 +243,8 @@ export function PrivacyPoolsPanel({
     sessionRef.current?.wipe();
     sessionRef.current = null;
     setWalletAddress(null);
+    setLiveNotes([]);
+    setLiveShapeRecords([]);
     setPublicBalances({ tBnb: '0.0000', mUsd: '0.0000' });
     setProving({
       phase: 'idle',
@@ -226,11 +275,14 @@ export function PrivacyPoolsPanel({
     }
   };
 
-  // Active shielded notes
-  const demoNotes = useMemo(() => createDemoActiveNotes(), []);
+  // Active shielded notes: strictly separated between live Chain-97 session (0 notes until user deposits)
+  // and Recorded Fork Evidence mode (3 recorded I1 notes = 0.1500 tBNB).
+  const recordedForkNotes = useMemo(() => createDemoActiveNotes(), []);
+  const [liveNotes, setLiveNotes] = useState<Note[]>([]);
+  const activeNotes = mode === 'fork-evidence' ? recordedForkNotes : mode === 'bsc-testnet-live' ? liveNotes : [];
   const shieldedTotalWei = useMemo(
-    () => demoNotes.reduce((acc, n) => acc + BigInt(n.value), 0n),
-    [demoNotes],
+    () => activeNotes.reduce((acc, n) => acc + BigInt(n.value), 0n),
+    [activeNotes],
   );
   const shieldedTotalBnb = Number(formatEther(shieldedTotalWei));
 
@@ -238,9 +290,9 @@ export function PrivacyPoolsPanel({
   const [depositMode, setDepositMode] = useState<'native' | 'yield'>('native');
   const [depositAmount, setDepositAmount] = useState('0.05');
   const [depositLog, setDepositLog] = useState<string | null>(null);
-  const [labelInput, setLabelInput] = useState(
-    '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174',
-  );
+  const labelUserEditedRef = useRef(false);
+  const [labelInput, setLabelInput] = useState(RECORDED_I1_ASP_LEAF_HEX);
+  const [aspCheckBusy, setAspCheckBusy] = useState(false);
   const [approvalResult, setApprovalResult] = useState<{
     checked: boolean;
     approved: boolean;
@@ -248,12 +300,47 @@ export function PrivacyPoolsPanel({
     onchainRoot: string;
     setSize: number;
   }>({
-    checked: true,
-    approved: true,
-    leaf: '13933418529376280620099527631426241628042429385084338146723850133792074670457',
-    onchainRoot: '0x1ece091117b7a38a374497b9aa4d1e38ac89cde35484f8a4631691cfa8d6a179',
-    setSize: 1,
+    checked: false,
+    approved: false,
+    leaf: 'Paste a Chain-97 deposit label or click Check Local LeanIMT Membership',
+    onchainRoot: RECORDED_I1_ASP_ROOT_HEX,
+    setSize: 0,
   });
+
+  useEffect(() => {
+    if (mode === 'bsc-testnet-live' && aspStatus?.online && aspStatus.leaves.length > 0) {
+      const firstHex = formatFieldHex(aspStatus.leaves[0]);
+      if (!labelUserEditedRef.current) {
+        setLabelInput(firstHex);
+      }
+      const targetDec = normalizeFieldDecimal(labelUserEditedRef.current ? labelInput : firstHex);
+      const leafSet = new Set(
+        aspStatus.leaves.map((l) => normalizeFieldDecimal(l)).filter((v): v is string => v !== null),
+      );
+      const matched = targetDec !== null && leafSet.has(targetDec);
+      setApprovalResult({
+        checked: true,
+        approved: matched,
+        leaf: matched && targetDec ? targetDec : `Not present in live Chain-97 LeanIMT leaf set (${leafSet.size} approved leaves)`,
+        onchainRoot: formatFieldHex(aspStatus.root),
+        setSize: leafSet.size,
+      });
+    } else if (mode === 'fork-evidence') {
+      if (!labelUserEditedRef.current) {
+        setLabelInput(RECORDED_I1_ASP_LEAF_HEX);
+      }
+      const targetDec = normalizeFieldDecimal(labelUserEditedRef.current ? labelInput : RECORDED_I1_ASP_LEAF_HEX);
+      const matched = targetDec === RECORDED_I1_ASP_LEAF_DEC;
+      setApprovalResult({
+        checked: true,
+        approved: matched,
+        leaf: matched ? RECORDED_I1_ASP_LEAF_DEC : 'Not present in recorded I1 LeanIMT leaf set',
+        onchainRoot: RECORDED_I1_ASP_ROOT_HEX,
+        setSize: 1,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, aspStatus]);
 
   const yieldCalc = useMemo(() => {
     try {
@@ -268,7 +355,16 @@ export function PrivacyPoolsPanel({
   // Flow 2: Private Send & Stealth (Transfer + Stealth PR #10 + EIP-712 Invoice)
   const [transferAmount, setTransferAmount] = useState('0.04');
   const [transferRecipient, setTransferRecipient] = useState<string>(DEMO_RECIPIENT_ACCOUNT.address);
-  const [shapeRecords, setShapeRecords] = useState<SpendShapeRecord[]>([...FORK_E2E_SUMMARY.initialShapes]);
+  const [liveShapeRecords, setLiveShapeRecords] = useState<SpendShapeRecord[]>([]);
+  const [forkShapeRecords, setForkShapeRecords] = useState<SpendShapeRecord[]>([...FORK_E2E_SUMMARY.initialShapes]);
+  const shapeRecords = mode === 'fork-evidence' ? forkShapeRecords : liveShapeRecords;
+  const appendShapeRecord = (rec: SpendShapeRecord) => {
+    if (mode === 'fork-evidence') {
+      setForkShapeRecords((prev) => [...prev, rec]);
+    } else {
+      setLiveShapeRecords((prev) => [...prev, rec]);
+    }
+  };
   const [transferPreview, setTransferPreview] = useState<string | null>(null);
   const [exportedReceiptReady, setExportedReceiptReady] = useState(false);
 
@@ -330,6 +426,7 @@ export function PrivacyPoolsPanel({
   const [withdrawQuoteExpiresAt, setWithdrawQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
   const [withdrawSummary, setWithdrawSummary] = useState<string | null>(null);
   const [batchPlan, setBatchPlan] = useState<BatchWithdrawalPlan | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [holdMinutes, setHoldMinutes] = useState<number>(60);
   const [guardPoolSymbol, setGuardPoolSymbol] = useState<'BNB' | 'ppUSDT'>('BNB');
 
@@ -382,9 +479,15 @@ export function PrivacyPoolsPanel({
   };
 
   const handleSimulateTransfer = () => {
+    if (activeNotes.length === 0) {
+      setTransferPreview(
+        'No active shielded notes in this wallet (0.0000 tBNB). Deposit & shield tBNB on Chain 97 first, or switch to Recorded Evidence mode to simulate with the 3 recorded I1 notes (0.1500 tBNB).',
+      );
+      return;
+    }
     try {
       const targetWei = parseEther(transferAmount);
-      const selected = selectNotesForSpend(demoNotes, NATIVE_ASSET_ADDRESS, targetWei);
+      const selected = selectNotesForSpend(activeNotes, NATIVE_ASSET_ADDRESS, targetWei);
       const totalIn = selected.reduce((acc, n) => acc + BigInt(n.value), 0n);
       const outputs = totalIn > targetWei ? 2 : 1;
       const distinctLabels = countDistinctLabels(selected);
@@ -397,7 +500,7 @@ export function PrivacyPoolsPanel({
         shape,
         distinctLabels,
       };
-      setShapeRecords((prev) => [...prev, nextRec]);
+      appendShapeRecord(nextRec);
       setExportedReceiptReady(true);
       setTransferPreview(
         `G8 selectNotesForSpend() chose ${selected.length} note(s) (${distinctLabels} label) -> circuit shape ${shape} for ${transferAmount} BNB to ${transferRecipient}. Relayer submits tx; 0 Keystore.viewingKeys RPC queries sent.`,
@@ -436,17 +539,14 @@ export function PrivacyPoolsPanel({
       });
       const decoded = decodeMockRouterCalldata(quote.transactionData as Hex);
       setSwapDecoded(decoded);
-      setShapeRecords((prev) => [
-        ...prev,
-        {
-          at: new Date().toISOString(),
-          kind: 'swap',
-          inputs: 1,
-          outputs: 1,
-          shape: '1x1',
-          distinctLabels: 1,
-        },
-      ]);
+      appendShapeRecord({
+        at: new Date().toISOString(),
+        kind: 'swap',
+        inputs: 1,
+        outputs: 1,
+        shape: '1x1',
+        distinctLabels: 1,
+      });
       const routeFn = swapInputKind === 'native' ? 'RelaySwaps.execute()' : 'RelaySwaps.executeUnwrapped()';
       setSwapPreview(
         `${routeFn} prepared: ${swapAmount} ${swapInputKind === 'native' ? 'tBNB' : 'ppWETH (unwrapped)'} -> ${swapAmount} mUSD to ${swapRecipient}. Local MockRouter calldata decoded (${decoded.fn}, 0 upstream RPC calls; live SDK path guarded by SwapLocalRpcInteractor).`,
@@ -581,10 +681,22 @@ export function PrivacyPoolsPanel({
         </div>
 
         <div className="wallet-strip-cell">
-          <span className="wallet-strip-label">Shielded Pool Balance (Private)</span>
-          <span className="wallet-strip-val mono">{shieldedTotalBnb.toFixed(4)} tBNB</span>
+          <span className="wallet-strip-label">
+            {mode === 'fork-evidence'
+              ? 'Shielded Pool Balance (Recorded I1)'
+              : 'Shielded Pool Balance (Private)'}
+          </span>
+          <span className="wallet-strip-val mono">
+            {shieldedTotalBnb.toFixed(4)} {mode === 'mainnet-readonly' ? 'BNB' : 'tBNB'}
+          </span>
           <span className="field-hint">
-            {demoNotes.length} active note(s) · G8 single-label default
+            {mode === 'fork-evidence'
+              ? `${activeNotes.length} recorded I1 note(s) · G8 single-label default`
+              : mode === 'mainnet-readonly'
+                ? '0 active note(s) · Read-only (0 keys loaded)'
+                : activeNotes.length > 0
+                  ? `${activeNotes.length} active note(s) · G8 single-label default`
+                  : '0 active note(s) · Shield tBNB to create private notes'}
           </span>
         </div>
 
@@ -595,11 +707,11 @@ export function PrivacyPoolsPanel({
               ? `${aspStatus.leafCount} approved`
               : mode === 'mainnet-readonly'
                 ? `${MAINNET_AUDIT.aspLeavesCount} leaves`
-                : formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs)}
+                : formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs, aspStatus?.batchIntervalSeconds)}
           </span>
           <span className="field-hint">
             {aspStatus?.online
-              ? `Next batch ${formatCountdown(aspStatus.nextBatchAt, nowMs)} · ${aspStatus.pendingCount} pending`
+              ? `Next batch ${formatCountdown(aspStatus.nextBatchAt, nowMs, aspStatus.batchIntervalSeconds)} · ${aspStatus.pendingCount} pending`
               : 'Root-verified locally (/labels = 404)'}
           </span>
         </div>
@@ -789,59 +901,101 @@ export function PrivacyPoolsPanel({
               </div>
               <dl className="kv-list">
                 <dt>ASP Public Rules</dt>
-                <dd>R1 ≥15 confs · R2 public denylist · R3 minAmount · Hourly UTC batch</dd>
+                <dd>R1 ≥15 confs · R2 public denylist · R3 minAmount · {formatBatchCadence(aspStatus)}</dd>
                 <dt>Next Batch</dt>
                 <dd className="mono">
-                  {formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs)} ({aspStatus?.pendingCount ?? 0} pending)
+                  {formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs, aspStatus?.batchIntervalSeconds)} ({aspStatus?.pendingCount ?? 0} pending)
                 </dd>
                 <dt>Status</dt>
                 <dd>
                   <span className={`badge ${approvalResult.approved ? 'badge--deposit' : 'badge--spend'}`}>
                     {approvalResult.approved ? 'APPROVED IN VERIFIED SET' : 'PENDING / UNAPPROVED'}
-                  </span>
+                  </span>{' '}
+                  {approvalResult.checked && (
+                    <span className="field-hint mono">({approvalResult.setSize} leaves)</span>
+                  )}
                 </dd>
                 <dt>On-Chain Root</dt>
-                <dd className="mono">{(aspStatus?.root ?? approvalResult.onchainRoot).slice(0, 26)}…</dd>
+                <dd className="mono">{formatFieldHex(aspStatus?.root ?? approvalResult.onchainRoot).slice(0, 26)}…</dd>
+                <dt>Matched Leaf</dt>
+                <dd className="mono">{approvalResult.leaf}</dd>
               </dl>
 
               <form
                 className="tabpanel-inner"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  const isKnown =
-                    labelInput.trim().toLowerCase() ===
-                    '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174';
+                  const targetDec = normalizeFieldDecimal(labelInput);
+                  if (!targetDec) {
+                    setApprovalResult({
+                      checked: true,
+                      approved: false,
+                      leaf: 'Invalid label format (expected 0x hex or decimal uint256)',
+                      onchainRoot: formatFieldHex(aspStatus?.root),
+                      setSize: aspStatus?.leafCount ?? 0,
+                    });
+                    return;
+                  }
+                  if (mode === 'bsc-testnet-live') {
+                    setAspCheckBusy(true);
+                    try {
+                      const liveLeaves =
+                        aspStatus?.leaves && aspStatus.leaves.length > 0
+                          ? aspStatus.leaves
+                          : await fetchLiveAspLeaves();
+                      const leafSet = new Set(
+                        liveLeaves.map((l) => normalizeFieldDecimal(l)).filter((v): v is string => v !== null),
+                      );
+                      const matched = leafSet.has(targetDec);
+                      setApprovalResult({
+                        checked: true,
+                        approved: matched,
+                        leaf: matched
+                          ? targetDec
+                          : `Not present in live Chain-97 LeanIMT leaf set (${leafSet.size} approved leaves)`,
+                        onchainRoot: formatFieldHex(aspStatus?.root),
+                        setSize: leafSet.size,
+                      });
+                    } finally {
+                      setAspCheckBusy(false);
+                    }
+                    return;
+                  }
+                  const isKnown = targetDec === RECORDED_I1_ASP_LEAF_DEC;
                   setApprovalResult({
                     checked: true,
                     approved: isKnown,
                     leaf: isKnown
-                      ? '13933418529376280620099527631426241628042429385084338146723850133792074670457'
-                      : 'Not present in verified local LeanIMT leaf set',
-                    onchainRoot:
-                      aspStatus?.root ??
-                      '0x1ece091117b7a38a374497b9aa4d1e38ac89cde35484f8a4631691cfa8d6a179',
-                    setSize: aspStatus?.leafCount ?? 1,
+                      ? RECORDED_I1_ASP_LEAF_DEC
+                      : 'Not present in recorded I1 LeanIMT leaf set',
+                    onchainRoot: RECORDED_I1_ASP_ROOT_HEX,
+                    setSize: 1,
                   });
                 }}
               >
                 <div className="field">
-                  <label htmlFor="asp-label">Verify Deposit Label Locally (bytes32)</label>
+                  <label htmlFor="asp-label">Verify Deposit Label Locally (bytes32 hex or decimal)</label>
                   <input
                     id="asp-label"
                     type="text"
                     required
-                    pattern="^0x[0-9a-fA-F]{64}$"
+                    pattern="^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$"
                     className="mono"
                     value={labelInput}
                     data-error="asp-label-err"
-                    onChange={(e) => setLabelInput(e.target.value)}
+                    onChange={(e) => {
+                      labelUserEditedRef.current = true;
+                      setLabelInput(e.target.value);
+                    }}
                   />
                   <div id="asp-label-err" className="error-msg">
-                    <span role="img" aria-label="Error">✕</span> Enter a 32-byte hex label (0x + 64 hex chars).
+                    <span role="img" aria-label="Error">✕</span> Enter a bytes32 hex label (0x + up to 64 hex chars) or decimal uint256 leaf.
                   </div>
                 </div>
-                <button type="submit" className="btn">
-                  Check Local LeanIMT Membership (/labels/:n/status = 404)
+                <button type="submit" className="btn" disabled={aspCheckBusy}>
+                  {aspCheckBusy
+                    ? 'Checking Live ASP Leaves…'
+                    : 'Check Local LeanIMT Membership (/labels/:n/status = 404)'}
                 </button>
               </form>
             </div>
@@ -912,14 +1066,18 @@ export function PrivacyPoolsPanel({
                 <div className="field">
                   <label htmlFor="tx-amt">Shielded Transfer Amount (BNB)</label>
                   <span id="tx-amt-hint" className="field-hint">
-                    Active shielded notes: 0.085 BNB (Label A), 0.04 BNB (Label A), 0.025 BNB (Label B)
+                    {activeNotes.length > 0
+                      ? mode === 'fork-evidence'
+                        ? 'Recorded I1 notes: 0.085 BNB (Label A), 0.04 BNB (Label A), 0.025 BNB (Label B)'
+                        : `${activeNotes.length} active shielded note(s) totaling ${shieldedTotalBnb.toFixed(4)} tBNB`
+                      : '0 active shielded notes in this live wallet — deposit on Chain 97 or switch to Recorded Evidence mode (0.15 tBNB)'}
                   </span>
                   <input
                     id="tx-amt"
                     type="number"
                     step="0.005"
                     min="0.005"
-                    max="0.15"
+                    max={shieldedTotalBnb > 0 ? shieldedTotalBnb : 100}
                     required
                     value={transferAmount}
                     aria-describedby="tx-amt-hint"
@@ -927,7 +1085,7 @@ export function PrivacyPoolsPanel({
                     onChange={(e) => setTransferAmount(e.target.value)}
                   />
                   <div id="tx-amt-err" className="error-msg">
-                    <span role="img" aria-label="Error">✕</span> Enter an amount up to 0.15 BNB active shielded balance.
+                    <span role="img" aria-label="Error">✕</span> Enter a valid transfer amount (≥ 0.005 BNB).
                   </div>
                 </div>
 
@@ -956,37 +1114,45 @@ export function PrivacyPoolsPanel({
                     <h3 className="panel-title">Personal G8 Circuit Shape Histogram</h3>
                     <p className="panel-subtitle">
                       Total spends: <strong className="mono">{shapeHistogram.totalSpends}</strong> · Single-label share:{' '}
-                      <strong className="mono">{Math.round(shapeHistogram.singleLabelShare * 100)}%</strong> (
-                      {shapeHistogram.singleLabelSpends}/{shapeHistogram.totalSpends})
+                      <strong className="mono">
+                        {shapeHistogram.totalSpends > 0 ? Math.round(shapeHistogram.singleLabelShare * 100) : 0}%
+                      </strong>{' '}
+                      ({shapeHistogram.singleLabelSpends}/{shapeHistogram.totalSpends})
                     </p>
                   </div>
                   <span className="badge badge--deposit">G8 Single-Label Policy</span>
                 </div>
 
-                <svg
-                  className="chart-svg"
-                  viewBox="0 0 460 150"
-                  role="img"
-                  aria-label="Circuit shape distribution bar chart"
-                >
-                  {shapeEntries.map(([shape, count], idx) => {
-                    const y = 18 + idx * 38;
-                    const barW = Math.max(14, Math.round((count / maxShapeCount) * 290));
-                    const fill = shape === '1x1' ? '#10b981' : '#f59e0b';
-                    return (
-                      <g key={shape}>
-                        <text x="6" y={y + 17} fill="#eef2f7" fontSize="13" fontFamily="monospace">
-                          {shape}
-                        </text>
-                        <rect x="64" y={y} width="290" height="24" rx="3" fill="#141a24" stroke="#1f2837" />
-                        <rect x="64" y={y} width={barW} height="24" rx="3" fill={fill} />
-                        <text x="366" y={y + 17} fill="#98a6bc" fontSize="12" fontFamily="monospace">
-                          {count} ({Math.round((count / shapeHistogram.totalSpends) * 100)}%)
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                {shapeEntries.length > 0 ? (
+                  <svg
+                    className="chart-svg"
+                    viewBox="0 0 460 150"
+                    role="img"
+                    aria-label="Circuit shape distribution bar chart"
+                  >
+                    {shapeEntries.map(([shape, count], idx) => {
+                      const y = 18 + idx * 38;
+                      const barW = Math.max(14, Math.round((count / maxShapeCount) * 290));
+                      const fill = shape === '1x1' ? '#10b981' : '#f59e0b';
+                      return (
+                        <g key={shape}>
+                          <text x="6" y={y + 17} fill="#eef2f7" fontSize="13" fontFamily="monospace">
+                            {shape}
+                          </text>
+                          <rect x="64" y={y} width="290" height="24" rx="3" fill="#141a24" stroke="#1f2837" />
+                          <rect x="64" y={y} width={barW} height="24" rx="3" fill={fill} />
+                          <text x="366" y={y + 17} fill="#98a6bc" fontSize="12" fontFamily="monospace">
+                            {count} ({Math.round((count / shapeHistogram.totalSpends) * 100)}%)
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                ) : (
+                  <div className="callout callout--neutral" role="status">
+                    0 spends executed in this live session. Shield tBNB and execute a private spend, or switch to Recorded Evidence mode to view the 6 recorded I1 spends.
+                  </div>
+                )}
                 <p className="field-hint">
                   Default 1x1/1x2 single-label selection avoids cross-deposit label merging and exports 0xbow-compatible selective-disclosure receipts.
                 </p>
@@ -1526,19 +1692,37 @@ export function PrivacyPoolsPanel({
                   type="button"
                   className="btn"
                   onClick={() => {
-                    const plan = planBatchWithdrawal({
-                      notes: demoNotes,
-                      tokenId: NATIVE_ASSET_ADDRESS as Address,
-                      targetAmountWei: parseEther(withdrawAmount || '0.015'),
-                      maxInputsPerProof: 2,
-                      relayerFeeBps: feeBps,
-                    });
-                    setBatchPlan(plan);
+                    setBatchError(null);
+                    if (activeNotes.length === 0) {
+                      setBatchPlan(null);
+                      setBatchError(
+                        `No active shielded notes in this wallet (0.0000 tBNB). Deposit & shield tBNB first, or switch to Recorded Evidence mode to run SDK 1.2.0 relayBatch planning (MAX_BATCH=${MAX_RELAY_BATCH} < rootHistorySize=${POOL_ROOT_HISTORY_SIZE}) against the 3 recorded I1 notes.`,
+                      );
+                      return;
+                    }
+                    try {
+                      const plan = planBatchWithdrawal({
+                        notes: activeNotes,
+                        tokenId: NATIVE_ASSET_ADDRESS as Address,
+                        targetAmountWei: parseEther(withdrawAmount || '0.015'),
+                        maxInputsPerProof: 2,
+                        relayerFeeBps: feeBps,
+                      });
+                      setBatchPlan(plan);
+                    } catch (err) {
+                      setBatchPlan(null);
+                      setBatchError(err instanceof Error ? err.message : String(err));
+                    }
                   }}
                 >
                   Plan SDK 1.2.0 Batch (MAX_BATCH={MAX_RELAY_BATCH})
                 </button>
               </div>
+              {batchError && (
+                <div className="callout callout--spend" role="status">
+                  {batchError}
+                </div>
+              )}
               {batchPlan && (
                 <div className="callout callout--deposit" role="status">
                   <strong>

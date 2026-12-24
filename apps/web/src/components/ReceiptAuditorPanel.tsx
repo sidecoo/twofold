@@ -304,7 +304,15 @@ export function ReceiptAuditorPanel({
                           Chain {r.pool.chainId} · {r.pool.poolAddress}
                         </dd>
                         <dt>Tx Hash</dt>
-                        <dd className="mono">{r.payment.txHash}</dd>
+                        <dd className="mono">
+                          {r.payment.explorerUrl ? (
+                            <a href={r.payment.explorerUrl} target="_blank" rel="noopener noreferrer">
+                              {r.payment.txHash} ↗
+                            </a>
+                          ) : (
+                            r.payment.txHash
+                          )}
+                        </dd>
                         <dt>Deposit Label</dt>
                         <dd className="mono">{r.note.label}</dd>
                         {r.payment.memo && (
