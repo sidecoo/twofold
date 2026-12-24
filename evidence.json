@@ -495,5 +495,26 @@
     "ref": "0x1bd8000063e890df73d5bf4660843a50ba97ba7c0808b96267851d5cd46907b1",
     "what": "Live BSC Mainnet v3 (P3): 0xbow PrivacyPoolRelay relayed withdrawal of 0.01988 BNB to fresh address 0xDb5D...e6f0 over DISTINCT Nym mixnet exit 89.36.161.171 (forbiddenExitIps=[185.175.58.218], block 141,060,160, 790,814 gas, relayer signer 0x9e2f...3c07, relayer fee 0.00008088 BNB, 47 Nym route entries, 0 refusals, 0 targeted RPC leaks; principal returned to funding wallet with total round-trip net cost $0.0963)",
     "at": "2026-12-23T16:54:12Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0xcd50144e3f5e62c493a3daab3085d2b0bf5daf265f38e45805bc50722c632e7f",
+    "what": "Live BSC Mainnet v4: 0xbow PPRouter USDT -> ppUSDT (Aave v3) shielded yield deposit of 10.0846 USDT -> 10.0201 ppUSDT (0x6C17...64c2) into PoolVault 0x0Eb4...97ed with zero targeted allowance/quote RPC leaks (block 141,273,979, 929,933 gas at 0.05 gwei = $0.021, approved in 0xbow Mainnet ASP; commitment 0x16bd...d8bb, label 0x2c01...3cb5)",
+    "at": "2026-12-24T19:38:28Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0xa19ffb065ae0ca61e336ab0d7cc42735863a5af0f8db265b949b13a377b4b590",
+    "what": "Live BSC Mainnet v4: 0xbow PPRouter relayed yield withdrawal of 9.30 ppUSDT -> 9.3599 USDT via v2.fastrelay.xyz (block 141,276,151, 1,112,631 gas, relayer fee 0.0323 ppUSDT, shape 1x1)",
+    "at": "2026-12-24T19:54:49Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x294d0dc8539214fad06380d33f5053ed43dfb9c6b02fd8e7f2ec716503b34fcc",
+    "what": "Live BSC Mainnet v4: 0xbow PrivacyPoolRelay atomic ERC-5564 stealth withdrawal of 0.6478 ppUSDT to one-time stealth address 0x6b03...ecb0 (schemeId 0xfffe, viewTag 0x3b, block 141,276,181, 812,913 gas, relayer fee 0.0323 ppUSDT; stealth private key recovery verified matched=true and redeemed to USDT via 0xe28816a8... and Aave v3 withdraw 0x8cd0a0af..., total full round-trip net cost ~$0.11)",
+    "at": "2026-12-24T19:55:03Z"
   }
 ]

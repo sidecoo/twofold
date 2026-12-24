@@ -53,6 +53,7 @@ import {
   MAINNET_ANONYMITY_SNAPSHOT,
   MAINNET_AUDIT,
   MAINNET_LIVE_PROOF,
+  MAINNET_YIELD_STEALTH_PROOF,
   PR10_LIVE_PROOF,
 } from '../data/captures.ts';
 import type { OperatingMode } from './HeaderBar.tsx';
@@ -1663,7 +1664,23 @@ export function PrivacyPoolsPanel({
                   rel="noopener noreferrer"
                   className="btn"
                 >
-                  Mainnet Withdraw Tx ↗
+                  Mainnet BNB Withdraw ↗
+                </a>
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.yieldDepositTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                >
+                  Mainnet ppUSDT Yield ↗
+                </a>
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                >
+                  Mainnet ERC-5564 Stealth ↗
                 </a>
                 {onOpenMainnetWatch && (
                   <button type="button" className="btn btn--deposit" onClick={onOpenMainnetWatch}>

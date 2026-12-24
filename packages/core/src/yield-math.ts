@@ -204,6 +204,7 @@ export class YieldLocalRpcInteractor implements IRPCInteractor {
   private readonly zaps = new Map<string, YieldContractsConfig>();
   private readonly routerMetaCache = new Map<string, { vault: Address; entrypoint: Address }>();
   private readonly nativeYieldBypassDepth = new Map<string, number>();
+  private readonly erc20UnderlyingBypassDepth = new Map<string, number>();
 
   constructor(
     private readonly inner: IRPCInteractor,
@@ -228,6 +229,34 @@ export class YieldLocalRpcInteractor implements IRPCInteractor {
       const next = (this.nativeYieldBypassDepth.get(key) ?? 1) - 1;
       if (next <= 0) this.nativeYieldBypassDepth.delete(key);
       else this.nativeYieldBypassDepth.set(key, next);
+    }
+  }
+
+  /**
+   * Scopes zero-targeted-RPC allowance answers strictly to ERC-20 `yieldDeposit()` preparation
+   * (e.g. BSC Mainnet `USDT -> ppUSDT` via `PPRouter`):
+   * - `ppShare.allowance(owner, entrypoint) -> MAX_UINT256` (PPRouter mints & approves Entrypoint itself)
+   * - `underlying.allowance(owner, router) -> 0n` (emits an exact-amount `approve(router, maxUnderlyingIn)` tx without leaking `allowance(owner, router)` upstream)
+   */
+  async withErc20YieldDepositAllowanceBypass<T>(
+    vault: Address,
+    underlying: Address,
+    router: Address,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const vKey = vault.toLowerCase();
+    const uKey = `${underlying.toLowerCase()}:${router.toLowerCase()}`;
+    this.nativeYieldBypassDepth.set(vKey, (this.nativeYieldBypassDepth.get(vKey) ?? 0) + 1);
+    this.erc20UnderlyingBypassDepth.set(uKey, (this.erc20UnderlyingBypassDepth.get(uKey) ?? 0) + 1);
+    try {
+      return await work();
+    } finally {
+      const vNext = (this.nativeYieldBypassDepth.get(vKey) ?? 1) - 1;
+      if (vNext <= 0) this.nativeYieldBypassDepth.delete(vKey);
+      else this.nativeYieldBypassDepth.set(vKey, vNext);
+      const uNext = (this.erc20UnderlyingBypassDepth.get(uKey) ?? 1) - 1;
+      if (uNext <= 0) this.erc20UnderlyingBypassDepth.delete(uKey);
+      else this.erc20UnderlyingBypassDepth.set(uKey, uNext);
     }
   }
 
@@ -260,12 +289,15 @@ export class YieldLocalRpcInteractor implements IRPCInteractor {
     const addr = params.address as Address;
     const addrLow = addr.toLowerCase();
 
-    // Only answer ppShare.allowance(owner, entrypoint) locally while inside native-mode yieldDeposit().
+    // Only answer ppShare / underlying allowances locally while inside scoped yieldDeposit().
     if (selector === SELECTOR_ALLOWANCE) {
       const cfg = this.vaults.get(addrLow);
       const spender = typeof args[1] === 'string' ? args[1].toLowerCase() : '';
       if (cfg && spender === cfg.entrypoint.toLowerCase() && (this.nativeYieldBypassDepth.get(addrLow) ?? 0) > 0) {
         return MAX_UINT256;
+      }
+      if (spender && (this.erc20UnderlyingBypassDepth.get(`${addrLow}:${spender}`) ?? 0) > 0) {
+        return 0n;
       }
       return this.inner.readContract(params);
     }

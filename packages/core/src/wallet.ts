@@ -152,7 +152,7 @@ export function assertRelayQuoteAcceptable(
   quote: RelayerQuoteLike,
   params: {
     readonly expectedAmount: bigint;
-    readonly mode: 'gross' | 'net' | 'swap';
+    readonly mode: 'gross' | 'net' | 'gross-or-net' | 'swap';
     readonly maxRelayFeeBps?: number;
     readonly defaultMaxRelayFeeBps?: number;
     readonly allowHighRelayFee?: boolean;
@@ -192,11 +192,18 @@ export function assertRelayQuoteAcceptable(
     );
   }
 
-  const expectedAmountSent = mode === 'gross' ? expectedAmount : expectedAmount + feeAmount;
-  if (mode === 'swap' && (quote.amountSent === undefined || quote.amountSent === '')) {
-    return { feeAmount, amountSent: expectedAmountSent };
-  }
-  const amountSent = parseQuoteBigInt(quote.amountSent, 'quote.amountSent');
+  const amountSent =
+    mode === 'swap' && (quote.amountSent === undefined || quote.amountSent === '')
+      ? expectedAmount + feeAmount
+      : parseQuoteBigInt(quote.amountSent, 'quote.amountSent');
+  const expectedAmountSent =
+    mode === 'gross'
+      ? expectedAmount
+      : mode === 'gross-or-net'
+        ? amountSent === expectedAmount
+          ? expectedAmount
+          : expectedAmount + feeAmount
+        : expectedAmount + feeAmount;
   if (amountSent !== expectedAmountSent) {
     throw new RelayQuoteError(
       `relayer quote.amountSent (${amountSent}) does not match expected ${mode === 'gross' ? 'shareAmount' : 'amount + feeAmount'} (${expectedAmountSent})`,
@@ -898,10 +905,16 @@ export class TwofoldWallet {
             maxUnderlyingIn: sized.maxUnderlyingIn,
           }),
         )
-      : await ys.deposit.prepareYieldDeposit({
-          value: sized.shares,
-          maxUnderlyingIn: sized.maxUnderlyingIn,
-        });
+      : await rpc.withErc20YieldDepositAllowanceBypass(
+          share,
+          this.profile.yieldNative!.underlying,
+          this.profile.yieldNative!.router,
+          () =>
+            ys.deposit.prepareYieldDeposit({
+              value: sized.shares,
+              maxUnderlyingIn: sized.maxUnderlyingIn,
+            }),
+        );
     if (isNativeYield && prepared.approvalTxs.length !== 0) {
       throw new TwofoldCoreError('native yield deposit unexpectedly required ERC-20 approval transactions');
     }
@@ -966,18 +979,23 @@ export class TwofoldWallet {
     });
 
     // H-01: enforce client-side relay fee cap and exact shareAmount equality BEFORE proving/signing.
-    assertRelayQuoteAcceptable(quote, {
+    const checkedQuote = assertRelayQuoteAcceptable(quote, {
       expectedAmount: args.shareAmount,
-      mode: 'gross',
+      mode: 'gross-or-net',
       maxRelayFeeBps: args.maxRelayFeeBps,
       defaultMaxRelayFeeBps: this.defaultMaxRelayFeeBps ?? DEFAULT_MAX_RELAY_FEE_BPS,
       allowHighRelayFee: args.allowHighRelayFee,
     });
 
+    const spendNotes =
+      checkedQuote.amountSent > args.shareAmount
+        ? await this.resolveSpendInputs(share, checkedQuote.amountSent, args.inputCommitments)
+        : chosenNotes;
+
     const prepared = await ys.withdraw.prepareYieldWithdrawRelay({
-      inputCommitments: chosenNotes.map((n) => n.commitment as Hash),
-      amount: args.shareAmount,
-      amountOut: args.shareAmount,
+      inputCommitments: spendNotes.map((n) => n.commitment as Hash),
+      amount: checkedQuote.amountSent,
+      amountOut: checkedQuote.amountSent,
       recipient: args.recipient,
       signedFeeCommitment: quote.feeCommitment,
     });

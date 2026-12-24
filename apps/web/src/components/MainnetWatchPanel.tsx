@@ -4,7 +4,7 @@ import {
   evaluateSpendPrivacyAdvisory,
   getBaselinePqaiWatchReport,
 } from '../lib/core-bridge.ts';
-import { MAINNET_ANONYMITY_SNAPSHOT, MAINNET_AUDIT, MAINNET_LIVE_PROOF } from '../data/captures.ts';
+import { MAINNET_ANONYMITY_SNAPSHOT, MAINNET_AUDIT, MAINNET_LIVE_PROOF, MAINNET_YIELD_STEALTH_PROOF } from '../data/captures.ts';
 
 export function MainnetWatchPanel() {
   const pqaiReport = useMemo(() => getBaselinePqaiWatchReport(), []);
@@ -78,6 +78,53 @@ export function MainnetWatchPanel() {
               <dt>Relayer Signer / Fee / Block</dt>
               <dd className="mono">
                 {MAINNET_LIVE_PROOF.withdrawRelayerSender} · fee {MAINNET_LIVE_PROOF.withdrawRelayerFeeBnb} · blk {MAINNET_LIVE_PROOF.withdrawBlock.toLocaleString()}
+              </dd>
+            </dl>
+          </div>
+        </div>
+
+        <div className="split-grid mt-sm">
+          <div className="ctx-card ctx-card--deposit">
+            <div className="btn-row">
+              <span className="badge badge--deposit">BSC Mainnet Aave v3 Yield · ppUSDT</span>
+              <span className="badge badge--neutral">0 Targeted Allowance/Quote RPC</span>
+            </div>
+            <dl className="kv-list mt-sm">
+              <dt>
+                0xbow Mainnet Yield Deposit ({MAINNET_YIELD_STEALTH_PROOF.yieldDepositInputUsdt} →{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.yieldDepositShares})
+              </dt>
+              <dd className="mono">{MAINNET_YIELD_STEALTH_PROOF.yieldDepositTxHash}</dd>
+              <dt>
+                0xbow Mainnet Relayed Yield Withdraw ({MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawShares} →{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawUsdtOut})
+              </dt>
+              <dd className="mono">{MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawTxHash}</dd>
+              <dt>Blocks / Fee</dt>
+              <dd className="mono">
+                dep blk {MAINNET_YIELD_STEALTH_PROOF.yieldDepositBlock.toLocaleString()} · wd blk{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawBlock.toLocaleString()} · fee{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawRelayerFee}
+              </dd>
+            </dl>
+          </div>
+
+          <div className="ctx-card ctx-card--spend">
+            <div className="btn-row">
+              <span className="badge badge--spend">BSC Mainnet Atomic ERC-5564 Stealth</span>
+              <span className="badge badge--deposit">Stealth Key Recovered</span>
+            </div>
+            <dl className="kv-list mt-sm">
+              <dt>
+                0xbow Mainnet Stealth Withdraw ({MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawAmount} · scheme{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.stealthSchemeId})
+              </dt>
+              <dd className="mono">{MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash}</dd>
+              <dt>One-Time Stealth Address / Redeem Proof</dt>
+              <dd className="mono">
+                {MAINNET_YIELD_STEALTH_PROOF.stealthAddress} · redeem{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.stealthRedeemTxHash.slice(0, 14)}… · net{' '}
+                {MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}
               </dd>
             </dl>
           </div>

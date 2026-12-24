@@ -188,5 +188,32 @@ describe('YieldLocalRpcInteractor', () => {
     );
     expect(allow).toBe((1n << 256n) - 1n);
     expect(upstreamCalls.length).toBe(countBefore);
+
+    // ERC-20 yield deposit (e.g. BSC Mainnet USDT -> ppUSDT via PPRouter) answers both:
+    // - ppShare.allowance(owner, entrypoint) -> MAX_UINT256 (PPRouter approves Entrypoint itself)
+    // - underlying.allowance(owner, router) -> 0n (forces exact-amount approve without leaking allowance upstream)
+    const UNDERLYING = '0x55d398326f99059fF775485246999027B3197955' as Address;
+    const [shareAllow, underlyingAllow] = await interactor.withErc20YieldDepositAllowanceBypass(
+      VAULT,
+      UNDERLYING,
+      ROUTER,
+      async () => [
+        await interactor.readContract({
+          address: VAULT,
+          abi: allowanceAbi as never,
+          functionName: 'allowance',
+          args: ['0x2222222222222222222222222222222222222222', ENTRYPOINT],
+        }),
+        await interactor.readContract({
+          address: UNDERLYING,
+          abi: allowanceAbi as never,
+          functionName: 'allowance',
+          args: ['0x2222222222222222222222222222222222222222', ROUTER],
+        }),
+      ],
+    );
+    expect(shareAllow).toBe((1n << 256n) - 1n);
+    expect(underlyingAllow).toBe(0n);
+    expect(upstreamCalls.length).toBe(countBefore);
   });
 });
