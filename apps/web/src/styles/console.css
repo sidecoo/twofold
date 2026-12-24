@@ -262,6 +262,182 @@ pre,
   background: var(--ctx-mainnet-soft);
 }
 
+.mode-btn--testnet[aria-pressed='true'] {
+  border-color: var(--ctx-deposit-border);
+  color: var(--ctx-deposit-ink);
+  background: var(--ctx-deposit-soft);
+}
+
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.badge-link {
+  cursor: pointer;
+}
+
+.badge-link:hover {
+  filter: brightness(1.15);
+}
+
+/* Optional Collapsible Advanced Network Privacy Drawer (modern-web-guidance details/accordion) */
+.privacy-drawer {
+  position: relative;
+}
+
+.privacy-pill {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.36rem 0.7rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-inset);
+  color: var(--fg-secondary);
+  font-size: 0.78rem;
+  font-weight: 560;
+  cursor: pointer;
+  user-select: none;
+}
+
+.privacy-pill::-webkit-details-marker {
+  display: none;
+}
+
+.privacy-pill::before {
+  content: '▸';
+  font-size: 0.72rem;
+  color: var(--ctx-deposit-ink);
+  display: inline-block;
+}
+
+.privacy-drawer[open] > .privacy-pill::before {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .privacy-pill::before {
+    transition: transform 0.2s ease;
+  }
+}
+
+.privacy-pill:hover {
+  color: var(--fg-primary);
+  border-color: var(--ctx-deposit-border);
+}
+
+.privacy-pill-meta {
+  color: var(--ctx-deposit-ink);
+  font-size: 0.72rem;
+}
+
+.privacy-drawer-body {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.45rem);
+  z-index: 20;
+  width: min(440px, 92vw);
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* Sub-flow pill bar inside consolidated consumer flows */
+.subflow-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+}
+
+/* 0xbow 3-Habit Privacy Guard */
+.habit-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.habit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.habit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+}
+
+/* Collapsible Secondary Disclosure (Ragequit) */
+.disclosure-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+}
+
+.disclosure-card > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.95rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+
+.disclosure-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure-card > summary::before {
+  content: '▸';
+  display: inline-block;
+  color: var(--fg-muted);
+}
+
+.disclosure-card[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.disclosure-body {
+  padding: 0 0.95rem 0.95rem;
+}
+
+.disclosure-card::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.disclosure-card:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure-card > summary::before {
+    transition: transform 0.2s ease;
+  }
+  .disclosure-card::details-content {
+    transition: block-size 0.25s ease, content-visibility 0.25s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
 /* Primary Navigation */
 .primary-nav {
   background: var(--bg-panel);

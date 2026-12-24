@@ -3,7 +3,7 @@ import type { RecipientIdentifier } from '@0xbow/privacy-pools-v2-sdk/stealth';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatEther, parseEther } from 'viem';
 
-import { BSC_MAINNET_READONLY_PROFILE, EPOCH_BLOCKS, createBscTestnetProfile, type ChainProfile } from '@twofold/core/profiles.ts';
+import { BSC_MAINNET_PPUSDT_YIELD, BSC_MAINNET_READONLY_PROFILE, EPOCH_BLOCKS, createBscTestnetProfile, type ChainProfile } from '@twofold/core/profiles.ts';
 import { createProfileEgressPolicy } from '@twofold/core/egress.ts';
 import { ExitIpCollisionError, InvalidPaymentRequestError } from '@twofold/core/errors.ts';
 import {
@@ -103,6 +103,7 @@ const DEFAULT_DOH_ENDPOINTS: readonly string[] = ['https://9.9.9.9/dns-query'];
 import { LIVE_CHAIN97_DEPLOYMENT } from '../data/captures.ts';
 
 export {
+  BSC_MAINNET_PPUSDT_YIELD,
   BSC_MAINNET_READONLY_PROFILE,
   DEFAULT_DOH_ENDPOINTS,
   DENIED_SELECTORS,
@@ -514,16 +515,31 @@ let activeGuardOnViolation: ((v: GuardViolation) => void) | undefined;
  * Uses `allowSameOrigin: true` + `allowSameOriginWorker: true` so same-origin JS/WASM chunks
  * and the dedicated Groth16 Web Worker load cleanly while blocking all cross-origin clearnet traffic.
  */
-export function armBrowserLeakGuard(onViolation: (v: GuardViolation) => void): Guard {
+export function armBrowserLeakGuard(
+  onViolation: (v: GuardViolation) => void,
+  opts?: { testnetLive?: boolean },
+): Guard {
   activeGuardOnViolation = onViolation;
+  const testnetLive = Boolean(opts?.testnetLive);
+  const setupHosts = testnetLive
+    ? [
+        'validator.nymtech.net',
+        'twofold-asp.sidecoo.com',
+        'twofold-relay.sidecoo.com',
+        'bsc-testnet-rpc.publicnode.com',
+        '97.rpc.thirdweb.com',
+      ]
+    : ['validator.nymtech.net'];
   const guard = installBrowserGuard({
-    setupHosts: ['validator.nymtech.net'],
+    setupHosts,
     tunnelPorts: [9001],
     allowSameOrigin: true,
     allowSameOriginWorker: true,
     onViolation,
   });
-  guard.seal();
+  if (!testnetLive) {
+    guard.seal();
+  }
   activeBrowserGuard = guard;
   return guard;
 }

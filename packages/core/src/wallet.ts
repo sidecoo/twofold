@@ -622,7 +622,7 @@ export class TwofoldWallet {
     if (profile.yieldNative) {
       const y: YieldDeployment = {
         ppRouter: profile.yieldNative.router,
-        nativeMode: true,
+        nativeMode: profile.yieldNative.nativeMode ?? true,
         zap: profile.yieldNative.zap,
         ppUSDC: profile.yieldNative.share,
         ppUSDCDecimals: profile.yieldNative.shareDecimals,
@@ -889,15 +889,32 @@ export class TwofoldWallet {
       throw new TwofoldCoreError('signer.sendTransaction is required for yieldDeposit');
     }
 
+    const isNativeYield = this.profile.yieldNative?.nativeMode !== false;
     const sized = await ys.deposit.sizeSharesForBudget(args.budget);
-    const prepared = await rpc.withNativeYieldDepositAllowanceBypass(share, () =>
-      ys.deposit.prepareYieldDeposit({
-        value: sized.shares,
-        maxUnderlyingIn: sized.maxUnderlyingIn,
-      }),
-    );
-    if (prepared.approvalTxs.length !== 0) {
+    const prepared = isNativeYield
+      ? await rpc.withNativeYieldDepositAllowanceBypass(share, () =>
+          ys.deposit.prepareYieldDeposit({
+            value: sized.shares,
+            maxUnderlyingIn: sized.maxUnderlyingIn,
+          }),
+        )
+      : await ys.deposit.prepareYieldDeposit({
+          value: sized.shares,
+          maxUnderlyingIn: sized.maxUnderlyingIn,
+        });
+    if (isNativeYield && prepared.approvalTxs.length !== 0) {
       throw new TwofoldCoreError('native yield deposit unexpectedly required ERC-20 approval transactions');
+    }
+    for (const approvalTx of prepared.approvalTxs as Array<{ to: Address; data: Hex; value?: string }>) {
+      const approvalHash = await signer.sendTransaction({
+        to: approvalTx.to,
+        data: approvalTx.data,
+        value: BigInt(approvalTx.value ?? '0'),
+      });
+      const approvalReceipt = await rpc.waitForTransactionReceipt(approvalHash);
+      if (!approvalReceipt.status) {
+        throw new TwofoldCoreError(`yield approval transaction reverted: ${approvalHash}`);
+      }
     }
     const tx = prepared.depositTx as { to: Address; data: Hex; value: string };
     const txHash = await signer.sendTransaction({

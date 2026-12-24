@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Build & Test (All 6 Workspaces)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install & test packages/nym-transport
+        working-directory: packages/nym-transport
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Install & test packages/chain-mirror
+        working-directory: packages/chain-mirror
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Install & test services/asp
+        working-directory: services/asp
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Install & test packages/core
+        working-directory: packages/core
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Install & test apps/cli
+        working-directory: apps/cli
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Install, typecheck, build & test apps/web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm test

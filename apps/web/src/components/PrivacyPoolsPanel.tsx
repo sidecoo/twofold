@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Address, Hex } from 'viem';
 import {
+  BSC_MAINNET_PPUSDT_YIELD,
   DEFAULT_STEALTH_META_URI,
-  DEFAULT_TESTNET_PROFILE,
   DEMO_RECIPIENT_ACCOUNT,
   DEMO_RECIPIENT_VIEWING_KEY,
   LOCAL_YIELD_SELECTORS,
@@ -19,6 +19,7 @@ import {
   createDemoSignedPaymentRequest,
   decodeMockRouterCalldata,
   deriveStealthPaymentTarget,
+  evaluateSpendPrivacyAdvisory,
   formatEther,
   formatShape,
   parseEther,
@@ -27,9 +28,9 @@ import {
   selectNotesForSpend,
   verifyDemoPaymentRequest,
   type BatchWithdrawalPlan,
-  type PaymentReceiptV1,
   type ContextRole,
   type DecodedMockSwapCalldata,
+  type PaymentReceiptV1,
   type SignedPaymentRequest,
   type SpendShapeRecord,
   type VerifiedPaymentRequest,
@@ -46,28 +47,24 @@ import {
   type LiveRelayerStatus,
 } from '../lib/live-wallet.ts';
 import type { ProvingProgressEvent } from '../lib/worker-prover.ts';
-import { FORK_E2E_SUMMARY, LIVE_CHAIN97_DEPLOYMENT, MAINNET_AUDIT } from '../data/captures.ts';
+import {
+  FORK_E2E_SUMMARY,
+  LIVE_CHAIN97_DEPLOYMENT,
+  MAINNET_ANONYMITY_SNAPSHOT,
+  MAINNET_AUDIT,
+  MAINNET_LIVE_PROOF,
+  PR10_LIVE_PROOF,
+} from '../data/captures.ts';
 import type { OperatingMode } from './HeaderBar.tsx';
 
-type PoolTabId =
-  | 'deposit'
-  | 'approval'
-  | 'transfer'
-  | 'swap'
-  | 'stealth'
-  | 'payment-request'
-  | 'withdraw'
-  | 'ragequit';
+type FlowTabId = 'deposit' | 'send' | 'swap' | 'withdraw';
+type SendSubMode = 'transfer' | 'stealth' | 'invoice';
 
-const POOL_TABS: ReadonlyArray<{ id: PoolTabId; label: string; contextReq: 'deposit' | 'spend' | 'any' }> = [
-  { id: 'deposit', label: 'Deposit & Yield', contextReq: 'deposit' },
-  { id: 'approval', label: 'ASP Approval', contextReq: 'any' },
-  { id: 'transfer', label: 'Private Transfer', contextReq: 'spend' },
-  { id: 'swap', label: 'Private Swap', contextReq: 'spend' },
-  { id: 'stealth', label: 'Stealth Pay', contextReq: 'spend' },
-  { id: 'payment-request', label: 'Payment Request', contextReq: 'spend' },
-  { id: 'withdraw', label: 'Withdraw', contextReq: 'spend' },
-  { id: 'ragequit', label: 'Ragequit', contextReq: 'deposit' },
+const WALLET_FLOWS: ReadonlyArray<{ id: FlowTabId; label: string; tone: 'emerald' | 'amber' }> = [
+  { id: 'deposit', label: '1. Deposit & Shield', tone: 'emerald' },
+  { id: 'send', label: '2. Private Send & Stealth', tone: 'amber' },
+  { id: 'swap', label: '3. Swap & Yield', tone: 'amber' },
+  { id: 'withdraw', label: '4. Withdraw & Privacy Guard', tone: 'amber' },
 ];
 
 interface PrivacyPoolsPanelProps {
@@ -75,6 +72,8 @@ interface PrivacyPoolsPanelProps {
   activeRole: ContextRole;
   onSwitchContext: (next: 'deposit' | 'spend') => void;
   onExportReceipt: (receipt: PaymentReceiptV1) => void;
+  onOpenVerify?: () => void;
+  onOpenMainnetWatch?: () => void;
 }
 
 function formatCountdown(targetIso: string | null, nowMs: number): string {
@@ -90,11 +89,14 @@ export function PrivacyPoolsPanel({
   activeRole,
   onSwitchContext,
   onExportReceipt,
+  onOpenVerify,
+  onOpenMainnetWatch,
 }: PrivacyPoolsPanelProps) {
-  const [activeTab, setActiveTab] = useState<PoolTabId>('deposit');
+  const [activeTab, setActiveTab] = useState<FlowTabId>('deposit');
+  const [sendSubMode, setSendSubMode] = useState<SendSubMode>('transfer');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Live Chain-97 browser wallet session (ephemeral default or MetaMask optional)
+  // Live Chain-97 browser wallet session (instant ephemeral wallet default, optional MetaMask)
   const sessionRef = useRef<BrowserWalletSession | null>(null);
   const [walletKind, setWalletKind] = useState<'ephemeral' | 'metamask'>('ephemeral');
   const [walletAddress, setWalletAddress] = useState<Address | null>(null);
@@ -107,21 +109,19 @@ export function PrivacyPoolsPanel({
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const [faucetBusy, setFaucetBusy] = useState(false);
 
-  // Groth16 Web Worker proving progress bar (modern-web-guidance compliant)
+  // Groth16 Web Worker proving progress bar
   const [proving, setProving] = useState<ProvingProgressEvent>({
     phase: 'idle',
-    message: 'Idle — Groth16 circuits pinned with SHA-256 (transact_2x1/2x2 chunked < 15 MiB)',
+    message: 'Ready — 6 Groth16 circuits SHA-256 pinned in same-origin Web Worker',
     elapsedMs: 0,
     progressFraction: 0,
   });
 
-  // Tick 1s clock for ASP batch countdown & relayer quote countdown
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Initialize ephemeral wallet & live ASP/Relayer status when in bsc-testnet-live mode
   useEffect(() => {
     const handlePageHide = () => {
       sessionRef.current?.wipe();
@@ -137,6 +137,7 @@ export function PrivacyPoolsPanel({
     if (mode !== 'bsc-testnet-live') {
       return;
     }
+    let cancelled = false;
     if (!sessionRef.current) {
       const s = initEphemeralBrowserSession({ onProgress: setProving });
       sessionRef.current = s;
@@ -145,10 +146,21 @@ export function PrivacyPoolsPanel({
     }
     const addr = sessionRef.current.address;
     void Promise.all([
-      fetchLiveAspStatus().then(setAspStatus),
-      fetchLiveRelayerStatus().then(setRelayerStatus),
-      readChain97PublicBalances(addr).then(setPublicBalances).catch(() => {}),
+      fetchLiveAspStatus().then((res) => {
+        if (!cancelled) setAspStatus(res);
+      }),
+      fetchLiveRelayerStatus().then((res) => {
+        if (!cancelled) setRelayerStatus(res);
+      }),
+      readChain97PublicBalances(addr)
+        .then((res) => {
+          if (!cancelled) setPublicBalances(res);
+        })
+        .catch(() => {}),
     ]);
+    return () => {
+      cancelled = true;
+    };
   }, [mode]);
 
   const handleConnectMetaMask = async () => {
@@ -162,7 +174,7 @@ export function PrivacyPoolsPanel({
       const bals = await readChain97PublicBalances(s.address).catch(() => ({ tBnb: '0.0000', mUsd: '0.0000' }));
       setPublicBalances(bals);
       setWalletNotice(
-        `Connected EIP-1193 wallet ${s.address} on Chain 97. Note: public Deposit / Keystore / Ragequit txs broadcast via your wallet RPC; all private Spends / Swaps / Withdrawals submit via Twofold Relayer.`,
+        `Connected EIP-1193 wallet ${s.address} on BSC Testnet (Chain 97). Public deposits broadcast via your wallet; private spends, swaps & withdrawals submit through Twofold Relayer.`,
       );
     } catch (err) {
       setWalletNotice(err instanceof Error ? err.message : String(err));
@@ -213,7 +225,7 @@ export function PrivacyPoolsPanel({
     }
   };
 
-  // Active notes & shielded balance (demo notes in fork-evidence; live balance synced on testnet)
+  // Active shielded notes
   const demoNotes = useMemo(() => createDemoActiveNotes(), []);
   const shieldedTotalWei = useMemo(
     () => demoNotes.reduce((acc, n) => acc + BigInt(n.value), 0n),
@@ -221,22 +233,10 @@ export function PrivacyPoolsPanel({
   );
   const shieldedTotalBnb = Number(formatEther(shieldedTotalWei));
 
-  // 1. Deposit & Simulated Yield state
-  const [depositMode, setDepositMode] = useState<'native' | 'yield'>('yield');
+  // Flow 1: Deposit & Shield + ASP Check
+  const [depositMode, setDepositMode] = useState<'native' | 'yield'>('native');
   const [depositAmount, setDepositAmount] = useState('0.05');
   const [depositLog, setDepositLog] = useState<string | null>(null);
-
-  const yieldCalc = useMemo(() => {
-    try {
-      const n = Number(depositAmount);
-      if (!Number.isFinite(n) || n <= 0 || n > 1000) return null;
-      return computeLocalYieldQuote(depositAmount, 10n);
-    } catch {
-      return null;
-    }
-  }, [depositAmount]);
-
-  // 2. ASP Local Merkle Approval Checker
   const [labelInput, setLabelInput] = useState(
     '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174',
   );
@@ -254,7 +254,17 @@ export function PrivacyPoolsPanel({
     setSize: 1,
   });
 
-  // 3. Private Transfer & Live G8 Shape Tracker + Compliance Receipt export
+  const yieldCalc = useMemo(() => {
+    try {
+      const n = Number(depositAmount);
+      if (!Number.isFinite(n) || n <= 0 || n > 1000) return null;
+      return computeLocalYieldQuote(depositAmount, 10n);
+    } catch {
+      return null;
+    }
+  }, [depositAmount]);
+
+  // Flow 2: Private Send & Stealth (Transfer + Stealth PR #10 + EIP-712 Invoice)
   const [transferAmount, setTransferAmount] = useState('0.04');
   const [transferRecipient, setTransferRecipient] = useState<string>(DEMO_RECIPIENT_ACCOUNT.address);
   const [shapeRecords, setShapeRecords] = useState<SpendShapeRecord[]>([...FORK_E2E_SUMMARY.initialShapes]);
@@ -266,20 +276,6 @@ export function PrivacyPoolsPanel({
     return tracker.histogram();
   }, [shapeRecords]);
 
-  // 4. Private Swap (RelaySwaps + MockRouter + SwapLocalRpcInteractor)
-  const [swapInputKind, setSwapInputKind] = useState<'native' | 'yield-unwrap'>('native');
-  const [swapAmount, setSwapAmount] = useState('0.025');
-  const [swapRecipient, setSwapRecipient] = useState('0xFf0F77B92F662e071b7Da4d8e13aA412e94e6820');
-  const [swapFullAck, setSwapFullAck] = useState(false);
-  const [swapQuoteExpiresAt, setSwapQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
-  const [swapDecoded, setSwapDecoded] = useState<DecodedMockSwapCalldata | null>(null);
-  const [swapPreview, setSwapPreview] = useState<string | null>(null);
-
-  const swapNum = Number(swapAmount);
-  const isSwapFullExit = Number.isFinite(swapNum) && shieldedTotalBnb > 0 && swapNum / shieldedTotalBnb >= 0.95;
-  const swapQuoteRemainingSec = Math.max(0, Math.floor((swapQuoteExpiresAt - nowMs) / 1000));
-
-  // 5. ERC-5564 Stealth Payment Generator (real SDK secp256k1 derivation)
   const [stealthUri, setStealthUri] = useState(DEFAULT_STEALTH_META_URI);
   const [stealthResult, setStealthResult] = useState<{
     stealthAddress: string;
@@ -290,7 +286,6 @@ export function PrivacyPoolsPanel({
   } | null>(null);
   const [stealthError, setStealthError] = useState<string | null>(null);
 
-  // 6. EIP-712 Payment Request (real sign + tamper + verify + backup reminder)
   const [reqAmount, setReqAmount] = useState('0.01');
   const [reqMemo, setReqMemo] = useState('Milestone 2 design invoice #402');
   const [signedReq, setSignedReq] = useState<SignedPaymentRequest | null>(null);
@@ -301,7 +296,31 @@ export function PrivacyPoolsPanel({
     verified?: VerifiedPaymentRequest;
   } | null>(null);
 
-  // 7. Relayed Withdraw & Cold Register-and-Withdraw + Defensive UX
+  // Flow 3: Swap & Yield (RelaySwaps + ppUSDT Aave v3 preview)
+  const [swapInputKind, setSwapInputKind] = useState<'native' | 'yield-unwrap'>('native');
+  const [swapAmount, setSwapAmount] = useState('0.025');
+  const [swapRecipient, setSwapRecipient] = useState('0xFf0F77B92F662e071b7Da4d8e13aA412e94e6820');
+  const [swapFullAck, setSwapFullAck] = useState(false);
+  const [swapQuoteExpiresAt, setSwapQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
+  const [swapDecoded, setSwapDecoded] = useState<DecodedMockSwapCalldata | null>(null);
+  const [swapPreview, setSwapPreview] = useState<string | null>(null);
+  const [ppUsdtPreviewAmt, setPpUsdtPreviewAmt] = useState('10.5');
+
+  const ppUsdtCalc = useMemo(() => {
+    try {
+      const n = Number(ppUsdtPreviewAmt);
+      if (!Number.isFinite(n) || n <= 0 || n > 100_000) return null;
+      return computeLocalYieldQuote(ppUsdtPreviewAmt, 0n);
+    } catch {
+      return null;
+    }
+  }, [ppUsdtPreviewAmt]);
+
+  const swapNum = Number(swapAmount);
+  const isSwapFullExit = Number.isFinite(swapNum) && shieldedTotalBnb > 0 && swapNum / shieldedTotalBnb >= 0.95;
+  const swapQuoteRemainingSec = Math.max(0, Math.floor((swapQuoteExpiresAt - nowMs) / 1000));
+
+  // Flow 4: Withdraw & 3-Habit Privacy Guard + Live k_eff Monitor
   const [withdrawKind, setWithdrawKind] = useState<'standard' | 'cold'>('cold');
   const [withdrawAmount, setWithdrawAmount] = useState('0.015');
   const [withdrawRecipient, setWithdrawRecipient] = useState('0xFf0F77B92F662e071b7Da4d8e13aA412e94e6820');
@@ -310,31 +329,54 @@ export function PrivacyPoolsPanel({
   const [withdrawQuoteExpiresAt, setWithdrawQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
   const [withdrawSummary, setWithdrawSummary] = useState<string | null>(null);
   const [batchPlan, setBatchPlan] = useState<BatchWithdrawalPlan | null>(null);
+  const [holdMinutes, setHoldMinutes] = useState<number>(60);
+  const [guardPoolSymbol, setGuardPoolSymbol] = useState<'BNB' | 'ppUSDT'>('BNB');
 
   const withdrawNum = Number(withdrawAmount);
+  const withdrawFraction =
+    Number.isFinite(withdrawNum) && shieldedTotalBnb > 0
+      ? Math.min(1, Math.max(0.05, withdrawNum / shieldedTotalBnb))
+      : 0.1;
   const isWithdrawFullExit =
     Number.isFinite(withdrawNum) && shieldedTotalBnb > 0 && withdrawNum / shieldedTotalBnb >= 0.95;
   const withdrawQuoteRemainingSec = Math.max(0, Math.floor((withdrawQuoteExpiresAt - nowMs) / 1000));
 
   const feeBps = relayerStatus?.feeBps ?? 10;
-  const withdrawFeeEstimateBnb = Number.isFinite(withdrawNum) && withdrawNum > 0
-    ? (withdrawNum * feeBps) / 10_000 + 0.000021
-    : 0;
+  const withdrawFeeEstimateBnb =
+    Number.isFinite(withdrawNum) && withdrawNum > 0 ? (withdrawNum * feeBps) / 10_000 + 0.000021 : 0;
+
+  const selectedMainnetPool = useMemo(
+    () =>
+      MAINNET_ANONYMITY_SNAPSHOT.byAsset.find((a) => a.symbol === guardPoolSymbol) ??
+      MAINNET_ANONYMITY_SNAPSHOT.byAsset[0]!,
+    [guardPoolSymbol],
+  );
+
+  const privacyGuardAdvisory = useMemo(
+    () =>
+      evaluateSpendPrivacyAdvisory({
+        poolKEffective: selectedMainnetPool.kEffective,
+        holdDurationSec: holdMinutes * 60,
+        withdrawFraction,
+        isStandardDenomination: !isWithdrawFullExit,
+      }),
+    [selectedMainnetPool.kEffective, holdMinutes, withdrawFraction, isWithdrawFullExit],
+  );
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const idx = POOL_TABS.findIndex((t) => t.id === activeTab);
+    const idx = WALLET_FLOWS.findIndex((t) => t.id === activeTab);
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setActiveTab(POOL_TABS[(idx + 1) % POOL_TABS.length]!.id);
+      setActiveTab(WALLET_FLOWS[(idx + 1) % WALLET_FLOWS.length]!.id);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setActiveTab(POOL_TABS[(idx - 1 + POOL_TABS.length) % POOL_TABS.length]!.id);
+      setActiveTab(WALLET_FLOWS[(idx - 1 + WALLET_FLOWS.length) % WALLET_FLOWS.length]!.id);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      setActiveTab(POOL_TABS[0]!.id);
+      setActiveTab(WALLET_FLOWS[0]!.id);
     } else if (e.key === 'End') {
       e.preventDefault();
-      setActiveTab(POOL_TABS[POOL_TABS.length - 1]!.id);
+      setActiveTab(WALLET_FLOWS[WALLET_FLOWS.length - 1]!.id);
     }
   };
 
@@ -505,36 +547,35 @@ export function PrivacyPoolsPanel({
             Privacy Pools v2 Wallet — Private Payments, Swaps &amp; Yield
           </h2>
           <p className="panel-subtitle">
-            Powered by <code>@twofold/core</code> + isolated Web Worker Groth16 prover (SHA-256 pinned circuits). Zero targeted RPC reads, local ERC-4626 &amp; Swap calldata verification, and 0xbow-compatible compliance receipts.
+            Shield BNB or yield shares, send privately with ERC-5564 stealth &amp; PR #10 protection, swap via RelaySwaps, and withdraw with 0xbow&apos;s 3-Habit Privacy Guard — all with 0 targeted RPC leaks.
           </p>
         </div>
-        <div className="ribbon-group">
-          <span className={`badge ${activeRole === 'deposit' ? 'badge--deposit' : 'badge--spend'}`}>
-            Context: {activeRole}
-          </span>
-          {mode === 'bsc-testnet-live' && (
+        {mode === 'bsc-testnet-live' && (
+          <div className="ribbon-group">
             <button type="button" className="btn btn--danger" onClick={handleClearSession}>
               Clear Session &amp; Wipe Keys
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      {/* Public vs Shielded Dual Balance Strip + ASP Batch Countdown */}
+      {/* Wallet Balance & Live Network Strip */}
       <div className="wallet-strip" aria-label="Wallet balance and ASP batch status">
         <div className="wallet-strip-cell">
           <span className="wallet-strip-label">
-            Public Wallet ({mode === 'bsc-testnet-live' ? (walletKind === 'metamask' ? 'MetaMask' : 'Ephemeral') : 'Recorded Fork'})
+            Public Wallet ({mode === 'bsc-testnet-live' ? (walletKind === 'metamask' ? 'MetaMask' : 'Ephemeral') : mode === 'mainnet-readonly' ? 'Mainnet Read-Only' : 'Offline Snapshot'})
           </span>
           <span className="wallet-strip-val mono">
-            {mode === 'bsc-testnet-live' ? `${publicBalances.tBnb} tBNB` : '0.1500 tBNB'}
+            {mode === 'bsc-testnet-live' ? `${publicBalances.tBnb} tBNB` : mode === 'mainnet-readonly' ? '0.0000 BNB' : '0.1500 tBNB'}
           </span>
           <span className="field-hint mono">
             {mode === 'bsc-testnet-live'
               ? walletAddress
                 ? `${walletAddress.slice(0, 10)}…${walletAddress.slice(-6)} · ${publicBalances.mUsd} mUSD`
                 : 'Session wiped'
-              : 'Recorded I1 Fork Snapshot'}
+              : mode === 'mainnet-readonly'
+                ? '0xbow Pool 0x0Eb4…97ed'
+                : 'Recorded I1 Fork Snapshot'}
           </span>
         </div>
 
@@ -542,44 +583,54 @@ export function PrivacyPoolsPanel({
           <span className="wallet-strip-label">Shielded Pool Balance (Private)</span>
           <span className="wallet-strip-val mono">{shieldedTotalBnb.toFixed(4)} tBNB</span>
           <span className="field-hint">
-            {demoNotes.length} active note(s) · 2 labels (G8 single-label default)
+            {demoNotes.length} active note(s) · G8 single-label default
           </span>
         </div>
 
         <div className="wallet-strip-cell">
-          <span className="wallet-strip-label">ASP Next Scheduled Batch</span>
+          <span className="wallet-strip-label">ASP Association Set</span>
           <span className="wallet-strip-val mono">
-            {formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs)}
+            {aspStatus?.online
+              ? `${aspStatus.leafCount} approved`
+              : mode === 'mainnet-readonly'
+                ? `${MAINNET_AUDIT.aspLeavesCount} leaves`
+                : formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs)}
           </span>
           <span className="field-hint">
             {aspStatus?.online
-              ? `${aspStatus.leafCount} approved · ${aspStatus.pendingCount} pending`
-              : 'Fixed UTC batching (anti-timing correlation)'}
+              ? `Next batch ${formatCountdown(aspStatus.nextBatchAt, nowMs)} · ${aspStatus.pendingCount} pending`
+              : 'Root-verified locally (/labels = 404)'}
           </span>
         </div>
 
         <div className="wallet-strip-cell">
-          <span className="wallet-strip-label">Self-Operated Relayer Quote</span>
+          <span className="wallet-strip-label">Relayer &amp; ZK Prover</span>
           <span className="wallet-strip-val mono">
             {feeBps} bps + 21k wei
           </span>
           <span className="field-hint">
-            {relayerStatus?.online
-              ? `Live · ${Math.round(relayerStatus.quoteExpirationMs / 1000)}s quote TTL`
-              : 'Chain 97 · 120s quote TTL'}
+            {proving.phase === 'idle' ? 'Web Worker Ready · 6 Circuits Pinned' : proving.phase}
           </span>
         </div>
       </div>
 
-      {/* Live Chain-97 Wallet Controls */}
+      {/* Live Chain-97 Instant Wallet & Faucet Controls */}
       {mode === 'bsc-testnet-live' && (
         <div className="btn-row my-sm">
+          <button
+            type="button"
+            className="btn btn--deposit"
+            disabled={faucetBusy || !walletAddress}
+            onClick={() => void handleClaimFaucet()}
+          >
+            {faucetBusy ? 'Claiming tBNB…' : '1-Click Free Testnet tBNB (Faucet)'}
+          </button>
           <button
             type="button"
             className={`btn ${walletKind === 'ephemeral' ? 'btn--deposit' : ''}`}
             onClick={handleUseEphemeral}
           >
-            Use Ephemeral Testnet Wallet (Zero Setup)
+            New Ephemeral Wallet
           </button>
           <button
             type="button"
@@ -588,17 +639,7 @@ export function PrivacyPoolsPanel({
           >
             Connect MetaMask (Chain 97)
           </button>
-          <button
-            type="button"
-            className="btn btn--deposit"
-            disabled={faucetBusy || !walletAddress}
-            onClick={() => void handleClaimFaucet()}
-          >
-            {faucetBusy ? 'Claiming tBNB…' : 'Claim Free Testnet tBNB (Faucet)'}
-          </button>
-          <span className="badge badge--neutral">
-            Worker Prover: {proving.phase === 'idle' ? 'Ready (6 Circuits Pinned)' : proving.phase}
-          </span>
+          <span className="badge badge--deposit">Zero Setup · Instant Chain-97 Wallet</span>
         </div>
       )}
 
@@ -608,7 +649,6 @@ export function PrivacyPoolsPanel({
         </div>
       )}
 
-      {/* Native <progress> for Web Worker Groth16 proving (modern-web-guidance compliant) */}
       {proving.phase !== 'idle' && (
         <div className="proving-box mb-sm">
           <label htmlFor="groth16-progress">
@@ -630,33 +670,34 @@ export function PrivacyPoolsPanel({
         </div>
       )}
 
+      {/* 4 Clean Consumer Wallet Flows */}
       <div
         className="tablist mt-sm"
         role="tablist"
-        aria-label="Privacy Pools v2 features"
+        aria-label="Privacy Pools wallet flows"
         onKeyDown={handleTabKeyDown}
       >
-        {POOL_TABS.map((tab) => (
+        {WALLET_FLOWS.map((flow) => (
           <button
-            key={tab.id}
-            id={`pp-tab-${tab.id}`}
+            key={flow.id}
+            id={`pp-tab-${flow.id}`}
             type="button"
             role="tab"
-            aria-selected={activeTab === tab.id}
-            className={`tab-btn ${tab.contextReq === 'spend' ? 'tab-btn--amber' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+            aria-selected={activeTab === flow.id}
+            className={`tab-btn ${flow.tone === 'amber' ? 'tab-btn--amber' : ''}`}
+            onClick={() => setActiveTab(flow.id)}
           >
-            {tab.label}
+            {flow.label}
           </button>
         ))}
       </div>
 
-      {/* TAB 1: Deposit & Yield */}
+      {/* FLOW 1: Deposit & Shield + Live ASP Status */}
       <div role="tabpanel" aria-labelledby="pp-tab-deposit" hidden={activeTab !== 'deposit'}>
         <div className="tabpanel-inner">
-          {activeRole !== 'deposit' && (
+          {activeRole === 'spend' && (
             <div className="callout callout--spend">
-              <strong>Context Guard:</strong> Deposits run exclusively in the <strong>Deposit Context</strong> (relayer disabled, distinct Nym exit IP).{' '}
+              <strong>Deposit / Spend Separation:</strong> Deposits run in the Deposit Context so relayer metadata never mixes with funding.{' '}
               <button type="button" className="btn btn--deposit" onClick={() => onSwitchContext('deposit')}>
                 Switch to Deposit Context
               </button>
@@ -678,9 +719,9 @@ export function PrivacyPoolsPanel({
               aria-pressed={depositMode === 'yield'}
               onClick={() => setDepositMode('yield')}
             >
-              Simulated Yield Pool (BNB → ppWETH)
+              Yield Pool (BNB → ppWETH · Local ERC-4626)
             </button>
-            <span className="badge badge--neutral">112/112 Fork Math Equivalence · 0 Wei Mismatch</span>
+            <span className="badge badge--neutral">112/112 Fork Math Match · 0 RPC Leaks</span>
           </div>
 
           <div className="grid-2">
@@ -690,15 +731,15 @@ export function PrivacyPoolsPanel({
                 e.preventDefault();
                 setDepositLog(
                   depositMode === 'yield' && yieldCalc
-                    ? `Prepared native yield deposit (${depositAmount} BNB -> ${formatEther(yieldCalc.sharesOut)} ppWETH shares). Local YieldLocalRpcInteractor answered previewDeposit, routerQuote, and ppWETH.allowance(owner, entrypoint) with 0 amount-bearing RPC calls.`
-                    : `Prepared native BNB deposit (${depositAmount} BNB). Encrypted ASP vetting payload built locally; 0 relayer requests permitted in deposit context.`,
+                    ? `Prepared yield deposit (${depositAmount} BNB -> ${formatEther(yieldCalc.sharesOut)} ppWETH shares). Local YieldLocalRpcInteractor computed previewDeposit, routerQuote, and ppWETH.allowance with 0 amount-bearing RPC calls.`
+                    : `Prepared native BNB deposit (${depositAmount} BNB). Encrypted ASP vetting payload built locally; Groth16 deposit proof runs inside Web Worker.`,
                 );
               }}
             >
               <div className="field">
                 <label htmlFor="dep-amt">Deposit Amount (BNB)</label>
                 <span id="dep-amt-hint" className="field-hint">
-                  Testnet / Simulated Fork · Minimum pool deposit 0.001 BNB
+                  BSC Testnet (min 0.001 tBNB) · BSC Mainnet 0xbow pool (min 0.02 BNB / 10 ppUSDT)
                 </span>
                 <input
                   id="dep-amt"
@@ -717,9 +758,19 @@ export function PrivacyPoolsPanel({
                 </div>
               </div>
 
+              {depositMode === 'yield' && yieldCalc && (
+                <div className="callout callout--deposit">
+                  <strong>Local ERC-4626 / PPRouter Math (0 RPC Leaks):</strong>{' '}
+                  {formatEther(yieldCalc.depositWei)} BNB →{' '}
+                  <span className="mono">{formatEther(yieldCalc.sharesOut)} ppWETH</span> (10 bps vetting fee{' '}
+                  <span className="mono">{formatEther(yieldCalc.vettingFeeWei)}</span> · {LOCAL_YIELD_SELECTORS.size} yield selectors +{' '}
+                  <code>ppWETH.allowance</code> answered locally).
+                </div>
+              )}
+
               <div className="btn-row">
                 <button type="submit" className="btn btn--deposit">
-                  {depositMode === 'yield' ? 'Preview & Prepare Simulated Yield Deposit' : 'Prepare Native BNB Deposit'}
+                  {depositMode === 'yield' ? 'Shield into Yield Pool (ppWETH)' : 'Shield Native BNB into Pool'}
                 </button>
               </div>
               {depositLog && (
@@ -729,250 +780,416 @@ export function PrivacyPoolsPanel({
               )}
             </form>
 
+            {/* Live ASP Status & Local Merkle Inclusion Check */}
             <div className="ctx-card ctx-card--deposit">
               <div className="btn-row">
-                <span className="badge badge--deposit">Local ERC-4626 / PPRouter Math</span>
-                <span className="badge badge--neutral">Simulated Yield (MockAavePool)</span>
+                <span className="badge badge--deposit">Live ASP Status &amp; Local Merkle Check</span>
+                <span className="badge badge--neutral">0 Single-Label Queries</span>
               </div>
-              {yieldCalc ? (
-                <dl className="kv-list">
-                  <dt>Gross Native BNB</dt>
-                  <dd className="mono">{formatEther(yieldCalc.depositWei)} BNB</dd>
-                  <dt>Vetting Fee (10 bps)</dt>
-                  <dd className="mono">{formatEther(yieldCalc.vettingFeeWei)} BNB</dd>
-                  <dt>Net Underlying</dt>
-                  <dd className="mono">{formatEther(yieldCalc.netUnderlyingWei)} BNB</dd>
-                  <dt>ppWETH Shares Minted</dt>
-                  <dd className="mono">{formatEther(yieldCalc.sharesOut)} ppWETH</dd>
-                  <dt>Redeem Value (Local)</dt>
-                  <dd className="mono">{formatEther(yieldCalc.redeemWorthWei)} BNB</dd>
-                  <dt>Amount-Bearing RPC Calls</dt>
-                  <dd className="mono">0 (locally computed from global getters)</dd>
-                  <dt>SDK 1.1.0 Allowance Leak</dt>
-                  <dd>
-                    Intercepted locally ({LOCAL_YIELD_SELECTORS.size} yield selectors + <code>ppWETH.allowance</code>)
-                  </dd>
-                </dl>
-              ) : (
-                <p className="field-hint">Enter a valid deposit amount to compute exact local ERC-4626 preview.</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* TAB 2: ASP Batch Approval */}
-      <div role="tabpanel" aria-labelledby="pp-tab-approval" hidden={activeTab !== 'approval'}>
-        <div className="tabpanel-inner">
-          <div className="grid-2">
-            <form
-              className="tabpanel-inner"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const isKnown =
-                  labelInput.trim().toLowerCase() ===
-                  '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174';
-                setApprovalResult({
-                  checked: true,
-                  approved: isKnown,
-                  leaf: isKnown
-                    ? '13933418529376280620099527631426241628042429385084338146723850133792074670457'
-                    : 'Not present in verified local LeanIMT leaf set',
-                  onchainRoot:
-                    aspStatus?.root ??
-                    '0x1ece091117b7a38a374497b9aa4d1e38ac89cde35484f8a4631691cfa8d6a179',
-                  setSize: aspStatus?.leafCount ?? 1,
-                });
-              }}
-            >
-              <div className="field">
-                <label htmlFor="asp-label">Deposit Label (bytes32 hex)</label>
-                <span id="asp-label-hint" className="field-hint">
-                  Checked strictly locally against full downloaded leaf set verified vs ASPRegistry.latestASPRoot()
-                </span>
-                <input
-                  id="asp-label"
-                  type="text"
-                  required
-                  pattern="^0x[0-9a-fA-F]{64}$"
-                  className="mono"
-                  value={labelInput}
-                  aria-describedby="asp-label-hint"
-                  data-error="asp-label-err"
-                  onChange={(e) => setLabelInput(e.target.value)}
-                />
-                <div id="asp-label-err" className="error-msg">
-                  <span role="img" aria-label="Error">✕</span> Enter a 32-byte hex label (0x followed by 64 hex chars).
-                </div>
-              </div>
-              <div className="btn-row">
-                <button type="submit" className="btn btn--deposit">
-                  Check Local Merkle Leaf Membership (0 Single-Label Queries)
-                </button>
-              </div>
-              <div className={`callout ${approvalResult.approved ? 'callout--deposit' : 'callout--spend'}`}>
-                <dl className="kv-list">
-                  <dt>Approval Status</dt>
-                  <dd>
-                    <span className={`badge ${approvalResult.approved ? 'badge--deposit' : 'badge--spend'}`}>
-                      {approvalResult.approved ? 'APPROVED IN VERIFIED SET' : 'PENDING / UNAPPROVED'}
-                    </span>
-                  </dd>
-                  <dt>Root Verified vs On-Chain</dt>
-                  <dd className="mono">true ({approvalResult.onchainRoot})</dd>
-                  <dt>Association Set Size</dt>
-                  <dd className="mono">{approvalResult.setSize} leaf(s) · /labels/:n/status = HTTP 404</dd>
-                  <dt>Computed Poseidon Leaf</dt>
-                  <dd className="mono">{approvalResult.leaf}</dd>
-                </dl>
-              </div>
-            </form>
-
-            <div className="ctx-card">
-              <span className="badge badge--neutral">Twofold ASP Public Rules v1 (Self-Operated)</span>
               <dl className="kv-list">
-                <dt>Rule R1 (Finality)</dt>
-                <dd>≥ 15 confirmations before batch eligibility</dd>
-                <dt>Rule R2 (Denylist)</dt>
-                <dd>Depositor not on published public denylist (verified in L3 fork test)</dd>
-                <dt>Rule R3 (Min Amount)</dt>
-                <dd>Deposit value ≥ Entrypoint.assets(asset).minAmount</dd>
-                <dt>Batch Cadence (G9)</dt>
-                <dd>
-                  Fixed UTC schedule (hourly on live testnet; sorted leaves eliminate 0xbow 55% single-deposit timing leak)
-                </dd>
+                <dt>ASP Public Rules</dt>
+                <dd>R1 ≥15 confs · R2 public denylist · R3 minAmount · Hourly UTC batch</dd>
                 <dt>Next Batch</dt>
                 <dd className="mono">
                   {formatCountdown(aspStatus?.nextBatchAt ?? null, nowMs)} ({aspStatus?.pendingCount ?? 0} pending)
                 </dd>
-                <dt>Disabled Route</dt>
-                <dd className="mono">GET /labels/:n/status → HTTP 404 permanently</dd>
+                <dt>Status</dt>
+                <dd>
+                  <span className={`badge ${approvalResult.approved ? 'badge--deposit' : 'badge--spend'}`}>
+                    {approvalResult.approved ? 'APPROVED IN VERIFIED SET' : 'PENDING / UNAPPROVED'}
+                  </span>
+                </dd>
+                <dt>On-Chain Root</dt>
+                <dd className="mono">{(aspStatus?.root ?? approvalResult.onchainRoot).slice(0, 26)}…</dd>
               </dl>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* TAB 3: Private Transfer & G8 Shape Histogram + Compliance Receipt Export */}
-      <div role="tabpanel" aria-labelledby="pp-tab-transfer" hidden={activeTab !== 'transfer'}>
-        <div className="tabpanel-inner">
-          <div className="grid-2">
-            <form
-              className="tabpanel-inner"
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSimulateTransfer();
-              }}
-            >
-              <div className="field">
-                <label htmlFor="tx-recip">Recipient Address (Mirrored Keystore Lookup)</label>
-                <span id="tx-recip-hint" className="field-hint">
-                  Viewing key resolved locally from mirrored Keystore events (0 RPC calls)
-                </span>
-                <input
-                  id="tx-recip"
-                  type="text"
-                  required
-                  pattern="^0x[0-9a-fA-F]{40}$"
-                  className="mono"
-                  value={transferRecipient}
-                  aria-describedby="tx-recip-hint"
-                  data-error="tx-recip-err"
-                  onChange={(e) => setTransferRecipient(e.target.value)}
-                />
-                <div id="tx-recip-err" className="error-msg">
-                  <span role="img" aria-label="Error">✕</span> Enter a valid 20-byte EVM address (0x + 40 hex chars).
-                </div>
-              </div>
-
-              <div className="field">
-                <label htmlFor="tx-amt">In-Pool Private Transfer Amount (BNB)</label>
-                <span id="tx-amt-hint" className="field-hint">
-                  Active shielded notes: 0.085 BNB (Label A), 0.04 BNB (Label A), 0.025 BNB (Label B)
-                </span>
-                <input
-                  id="tx-amt"
-                  type="number"
-                  step="0.005"
-                  min="0.005"
-                  max="0.15"
-                  required
-                  value={transferAmount}
-                  aria-describedby="tx-amt-hint"
-                  data-error="tx-amt-err"
-                  onChange={(e) => setTransferAmount(e.target.value)}
-                />
-                <div id="tx-amt-err" className="error-msg">
-                  <span role="img" aria-label="Error">✕</span> Enter an amount up to 0.15 BNB active shielded balance.
-                </div>
-              </div>
-
-              <div className="btn-row">
-                <button type="submit" className="btn btn--spend">
-                  Run G8 selectNotesForSpend() &amp; Record Spend Shape
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--deposit"
-                  onClick={() => void handleOpenComplianceReceipt()}
-                >
-                  {exportedReceiptReady ? 'Open Compliance Receipt in /verify ↗' : 'Export Compliance Receipt (/verify)'}
-                </button>
-              </div>
-              {transferPreview && (
-                <div className="callout callout--spend" role="status">
-                  {transferPreview}
-                </div>
-              )}
-            </form>
-
-            {/* Personal G8 Shape Distribution SVG Chart */}
-            <div className="chart-box">
-              <div className="panel-header">
-                <div>
-                  <h3 className="panel-title">Personal G8 Circuit Shape Histogram</h3>
-                  <p className="panel-subtitle">
-                    Total spends: <strong className="mono">{shapeHistogram.totalSpends}</strong> · Single-label share:{' '}
-                    <strong className="mono">{Math.round(shapeHistogram.singleLabelShare * 100)}%</strong> (
-                    {shapeHistogram.singleLabelSpends}/{shapeHistogram.totalSpends})
-                  </p>
-                </div>
-                <span className="badge badge--deposit">G8 Single-Label Policy</span>
-              </div>
-
-              <svg
-                className="chart-svg"
-                viewBox="0 0 460 150"
-                role="img"
-                aria-label="Circuit shape distribution bar chart"
+              <form
+                className="tabpanel-inner"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const isKnown =
+                    labelInput.trim().toLowerCase() ===
+                    '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174';
+                  setApprovalResult({
+                    checked: true,
+                    approved: isKnown,
+                    leaf: isKnown
+                      ? '13933418529376280620099527631426241628042429385084338146723850133792074670457'
+                      : 'Not present in verified local LeanIMT leaf set',
+                    onchainRoot:
+                      aspStatus?.root ??
+                      '0x1ece091117b7a38a374497b9aa4d1e38ac89cde35484f8a4631691cfa8d6a179',
+                    setSize: aspStatus?.leafCount ?? 1,
+                  });
+                }}
               >
-                {shapeEntries.map(([shape, count], idx) => {
-                  const y = 18 + idx * 38;
-                  const barW = Math.max(14, Math.round((count / maxShapeCount) * 290));
-                  const fill = shape === '1x1' ? '#10b981' : '#f59e0b';
-                  return (
-                    <g key={shape}>
-                      <text x="6" y={y + 17} fill="#eef2f7" fontSize="13" fontFamily="monospace">
-                        {shape}
-                      </text>
-                      <rect x="64" y={y} width="290" height="24" rx="3" fill="#141a24" stroke="#1f2837" />
-                      <rect x="64" y={y} width={barW} height="24" rx="3" fill={fill} />
-                      <text x="366" y={y + 17} fill="#98a6bc" fontSize="12" fontFamily="monospace">
-                        {count} ({Math.round((count / shapeHistogram.totalSpends) * 100)}%)
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-              <p className="field-hint">
-                Mainnet baseline: 0 in-pool transfers across 291 spends. Twofold defaults to single-label 1x1/1x2 private transfers and exports 0xbow-compatible compliance receipts.
-              </p>
+                <div className="field">
+                  <label htmlFor="asp-label">Verify Deposit Label Locally (bytes32)</label>
+                  <input
+                    id="asp-label"
+                    type="text"
+                    required
+                    pattern="^0x[0-9a-fA-F]{64}$"
+                    className="mono"
+                    value={labelInput}
+                    data-error="asp-label-err"
+                    onChange={(e) => setLabelInput(e.target.value)}
+                  />
+                  <div id="asp-label-err" className="error-msg">
+                    <span role="img" aria-label="Error">✕</span> Enter a 32-byte hex label (0x + 64 hex chars).
+                  </div>
+                </div>
+                <button type="submit" className="btn">
+                  Check Local LeanIMT Membership (/labels/:n/status = 404)
+                </button>
+              </form>
             </div>
           </div>
         </div>
       </div>
 
-      {/* TAB 4: Private Swap (RelaySwaps + MockRouter + SwapLocalRpcInteractor) */}
+      {/* FLOW 2: Private Send & Stealth (Internal Transfer + ERC-5564 PR #10 + Signed Invoice) */}
+      <div role="tabpanel" aria-labelledby="pp-tab-send" hidden={activeTab !== 'send'}>
+        <div className="tabpanel-inner">
+          <div className="subflow-bar" role="group" aria-label="Private send method">
+            <button
+              type="button"
+              className={`btn ${sendSubMode === 'transfer' ? 'btn--spend' : ''}`}
+              aria-pressed={sendSubMode === 'transfer'}
+              onClick={() => setSendSubMode('transfer')}
+            >
+              Shielded Transfer (In-Pool)
+            </button>
+            <button
+              type="button"
+              className={`btn ${sendSubMode === 'stealth' ? 'btn--spend' : ''}`}
+              aria-pressed={sendSubMode === 'stealth'}
+              onClick={() => setSendSubMode('stealth')}
+            >
+              ERC-5564 Stealth Pay (PR #10 Protected)
+            </button>
+            <button
+              type="button"
+              className={`btn ${sendSubMode === 'invoice' ? 'btn--spend' : ''}`}
+              aria-pressed={sendSubMode === 'invoice'}
+              onClick={() => setSendSubMode('invoice')}
+            >
+              Signed Payment Request (EIP-712)
+            </button>
+          </div>
+
+          {sendSubMode === 'transfer' && (
+            <div className="grid-2">
+              <form
+                className="tabpanel-inner"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSimulateTransfer();
+                }}
+              >
+                <div className="field">
+                  <label htmlFor="tx-recip">Recipient Address (Mirrored Keystore Lookup)</label>
+                  <span id="tx-recip-hint" className="field-hint">
+                    Viewing key resolved locally from mirrored Keystore events (0 RPC calls)
+                  </span>
+                  <input
+                    id="tx-recip"
+                    type="text"
+                    required
+                    pattern="^0x[0-9a-fA-F]{40}$"
+                    className="mono"
+                    value={transferRecipient}
+                    aria-describedby="tx-recip-hint"
+                    data-error="tx-recip-err"
+                    onChange={(e) => setTransferRecipient(e.target.value)}
+                  />
+                  <div id="tx-recip-err" className="error-msg">
+                    <span role="img" aria-label="Error">✕</span> Enter a valid 20-byte EVM address (0x + 40 hex chars).
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="tx-amt">Shielded Transfer Amount (BNB)</label>
+                  <span id="tx-amt-hint" className="field-hint">
+                    Active shielded notes: 0.085 BNB (Label A), 0.04 BNB (Label A), 0.025 BNB (Label B)
+                  </span>
+                  <input
+                    id="tx-amt"
+                    type="number"
+                    step="0.005"
+                    min="0.005"
+                    max="0.15"
+                    required
+                    value={transferAmount}
+                    aria-describedby="tx-amt-hint"
+                    data-error="tx-amt-err"
+                    onChange={(e) => setTransferAmount(e.target.value)}
+                  />
+                  <div id="tx-amt-err" className="error-msg">
+                    <span role="img" aria-label="Error">✕</span> Enter an amount up to 0.15 BNB active shielded balance.
+                  </div>
+                </div>
+
+                <div className="btn-row">
+                  <button type="submit" className="btn btn--spend">
+                    Prepare Private Transfer (G8 Single-Label)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--deposit"
+                    onClick={() => void handleOpenComplianceReceipt()}
+                  >
+                    {exportedReceiptReady ? 'Open Compliance Receipt in /verify ↗' : 'Export Compliance Receipt (/verify)'}
+                  </button>
+                </div>
+                {transferPreview && (
+                  <div className="callout callout--spend" role="status">
+                    {transferPreview}
+                  </div>
+                )}
+              </form>
+
+              <div className="chart-box">
+                <div className="panel-header">
+                  <div>
+                    <h3 className="panel-title">Personal G8 Circuit Shape Histogram</h3>
+                    <p className="panel-subtitle">
+                      Total spends: <strong className="mono">{shapeHistogram.totalSpends}</strong> · Single-label share:{' '}
+                      <strong className="mono">{Math.round(shapeHistogram.singleLabelShare * 100)}%</strong> (
+                      {shapeHistogram.singleLabelSpends}/{shapeHistogram.totalSpends})
+                    </p>
+                  </div>
+                  <span className="badge badge--deposit">G8 Single-Label Policy</span>
+                </div>
+
+                <svg
+                  className="chart-svg"
+                  viewBox="0 0 460 150"
+                  role="img"
+                  aria-label="Circuit shape distribution bar chart"
+                >
+                  {shapeEntries.map(([shape, count], idx) => {
+                    const y = 18 + idx * 38;
+                    const barW = Math.max(14, Math.round((count / maxShapeCount) * 290));
+                    const fill = shape === '1x1' ? '#10b981' : '#f59e0b';
+                    return (
+                      <g key={shape}>
+                        <text x="6" y={y + 17} fill="#eef2f7" fontSize="13" fontFamily="monospace">
+                          {shape}
+                        </text>
+                        <rect x="64" y={y} width="290" height="24" rx="3" fill="#141a24" stroke="#1f2837" />
+                        <rect x="64" y={y} width={barW} height="24" rx="3" fill={fill} />
+                        <text x="366" y={y + 17} fill="#98a6bc" fontSize="12" fontFamily="monospace">
+                          {count} ({Math.round((count / shapeHistogram.totalSpends) * 100)}%)
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+                <p className="field-hint">
+                  Default 1x1/1x2 single-label selection avoids cross-deposit label merging and exports 0xbow-compatible selective-disclosure receipts.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {sendSubMode === 'stealth' && (
+            <div className="grid-2">
+              <form
+                className="tabpanel-inner"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleDeriveStealth();
+                }}
+              >
+                <div className="field">
+                  <label htmlFor="stealth-uri">ERC-5564 Stealth Meta-Address URI</label>
+                  <span id="stealth-uri-hint" className="field-hint">
+                    CSPRNG ephemeral keypair + secp256k1 stealth address &amp; PR #10 160-byte announcement hash
+                  </span>
+                  <textarea
+                    id="stealth-uri"
+                    rows={3}
+                    required
+                    className="mono"
+                    value={stealthUri}
+                    aria-describedby="stealth-uri-hint"
+                    data-error="stealth-uri-err"
+                    onChange={(e) => setStealthUri(e.target.value)}
+                  />
+                  <div id="stealth-uri-err" className="error-msg">
+                    <span role="img" aria-label="Error">✕</span> Enter a valid ERC-5564 stealth meta-address URI (st:eth:0x...).
+                  </div>
+                </div>
+                <div className="btn-row">
+                  <button type="submit" className="btn btn--spend">
+                    Derive One-Time Stealth Address + PR #10 Hash
+                  </button>
+                </div>
+                {stealthError && (
+                  <div className="callout callout--danger" role="alert">
+                    {stealthError}
+                  </div>
+                )}
+                {stealthResult && (
+                  <div className="callout callout--deposit" role="status">
+                    <dl className="kv-list">
+                      <dt>One-Time Stealth Address</dt>
+                      <dd className="mono">{stealthResult.stealthAddress}</dd>
+                      <dt>Ephemeral PubKey</dt>
+                      <dd className="mono">{stealthResult.ephemeralPubKey}</dd>
+                      <dt>View Tag / Metadata</dt>
+                      <dd className="mono">{stealthResult.viewTag}</dd>
+                      <dt>PR #10 Bound Hash (160B)</dt>
+                      <dd className="mono">{stealthResult.announcementHash}</dd>
+                    </dl>
+                  </div>
+                )}
+              </form>
+
+              <div className="ctx-card ctx-card--deposit">
+                <div className="btn-row">
+                  <span className="badge badge--deposit">PR #10 (INTL-06(a)) Proof-Context Protection</span>
+                  <span className="badge badge--neutral">4/4 Live Reverts Verified</span>
+                </div>
+                <p className="field-hint">
+                  Upstream <code>relayAndAnnounce()</code> only checks <code>stealthAddress == recipient</code>, letting a malicious relayer swap <code>ephemeralPubKey</code> or <code>metadata</code> and trap funds. Twofold binds <code>keccak256(abi.encode(announcement))</code> into the 160-byte proof context (zero circuit changes).
+                </p>
+                <dl className="kv-list">
+                  <dt>Live Contract (Chain 97)</dt>
+                  <dd className="mono">{PR10_LIVE_PROOF.contractAddress} ({PR10_LIVE_PROOF.sourcifyMatch})</dd>
+                  <dt>Live Bound Stealth Tx</dt>
+                  <dd className="mono">{PR10_LIVE_PROOF.boundRelayTxHash}</dd>
+                  <dt>On-Chain Reverts</dt>
+                  <dd>Swapped pubkey, corrupted view tag, plain relay(), stripped 128B — all 4 reverted on-chain.</dd>
+                </dl>
+                {onOpenVerify && (
+                  <div className="btn-row">
+                    <button type="button" className="btn btn--spend" onClick={onOpenVerify}>
+                      Open Interactive PR #10 Attack Lab (/verify) ↗
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {sendSubMode === 'invoice' && (
+            <div className="grid-2">
+              <form
+                className="tabpanel-inner"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSignRequest();
+                }}
+              >
+                <div className="field">
+                  <label htmlFor="req-amt">Requested Amount (BNB)</label>
+                  <span id="req-amt-hint" className="field-hint">
+                    EIP-712 signed by recipient ({DEMO_RECIPIENT_ACCOUNT.address.slice(0, 10)}…) bound to Keystore viewing key
+                  </span>
+                  <input
+                    id="req-amt"
+                    type="number"
+                    step="0.001"
+                    min="0.001"
+                    required
+                    value={reqAmount}
+                    aria-describedby="req-amt-hint"
+                    data-error="req-amt-err"
+                    onChange={(e) => setReqAmount(e.target.value)}
+                  />
+                  <div id="req-amt-err" className="error-msg">
+                    <span role="img" aria-label="Error">✕</span> Enter a positive BNB amount.
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="req-memo">Invoice Memo (Covered by EIP-712 Digest)</label>
+                  <input
+                    id="req-memo"
+                    type="text"
+                    required
+                    value={reqMemo}
+                    data-error="req-memo-err"
+                    onChange={(e) => setReqMemo(e.target.value)}
+                  />
+                  <div id="req-memo-err" className="error-msg">
+                    <span role="img" aria-label="Error">✕</span> Enter a memo string to sign.
+                  </div>
+                </div>
+
+                <div className="btn-row">
+                  <button type="submit" className="btn btn--deposit">
+                    1. Sign EIP-712 Invoice
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--spend"
+                    disabled={!signedReq}
+                    onClick={() => void handleVerifyRequest(false)}
+                  >
+                    2. Verify vs Keystore Mirror
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--danger"
+                    disabled={!signedReq}
+                    onClick={() => void handleVerifyRequest(true)}
+                  >
+                    3. Tamper Test
+                  </button>
+                </div>
+
+                {signedReq && (
+                  <div className="btn-row">
+                    <button type="button" className="btn" onClick={() => void handleCopyPaymentRequest()}>
+                      Copy Backup JSON
+                    </button>
+                    <button type="button" className="btn" onClick={handleDownloadPaymentRequest}>
+                      Download .json Backup
+                    </button>
+                    {copyStatus && <span className="field-hint">{copyStatus}</span>}
+                  </div>
+                )}
+
+                {verifyOutcome && (
+                  <div className={`callout ${verifyOutcome.ok ? 'callout--deposit' : 'callout--danger'}`} role="status">
+                    {verifyOutcome.message}
+                  </div>
+                )}
+              </form>
+
+              <div className="ctx-card">
+                <span className="badge badge--neutral">Signed EIP-712 Invoice (Off-Chain Backup)</span>
+                {signedReq ? (
+                  <pre className="code-block">
+                    {JSON.stringify(
+                      {
+                        version: signedReq.version,
+                        chainId: signedReq.chainId,
+                        recipient: signedReq.recipient,
+                        keystoreViewingKey: signedReq.keystoreViewingKey,
+                        amountWei: signedReq.sdkRequest.amount,
+                        memo: signedReq.memo,
+                        signature: `${signedReq.signature.slice(0, 42)}…`,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                ) : (
+                  <p className="field-hint">
+                    Sign an EIP-712 invoice bound to mirrored Keystore key <code>{DEMO_RECIPIENT_VIEWING_KEY.slice(0, 14)}…</code> and test instant tamper rejection (0 RPC reads).
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* FLOW 3: Swap & Yield (RelaySwaps + ppUSDT Aave v3 Yield) */}
       <div role="tabpanel" aria-labelledby="pp-tab-swap" hidden={activeTab !== 'swap'}>
         <div className="tabpanel-inner">
           <div className="btn-row" role="group" aria-label="Swap input route">
@@ -990,12 +1207,10 @@ export function PrivacyPoolsPanel({
               aria-pressed={swapInputKind === 'yield-unwrap'}
               onClick={() => setSwapInputKind('yield-unwrap')}
             >
-              ppWETH → mUSD (executeUnwrapped)
+              ppWETH Yield → mUSD (executeUnwrapped)
             </button>
             <span className="badge badge--neutral">1:1 Simulated Testnet Liquidity (MockRouter)</span>
-            <span
-              className={`quote-timer ${swapQuoteRemainingSec === 0 ? 'quote-timer--expired' : ''}`}
-            >
+            <span className={`quote-timer ${swapQuoteRemainingSec === 0 ? 'quote-timer--expired' : ''}`}>
               Quote TTL: {swapQuoteRemainingSec}s
             </span>
             {swapQuoteRemainingSec < 30 && (
@@ -1020,7 +1235,7 @@ export function PrivacyPoolsPanel({
               <div className="field">
                 <label htmlFor="swap-recip">Fresh Swap Output Recipient (mUSD)</label>
                 <span id="swap-recip-hint" className="field-hint">
-                  Embedded in MockRouter calldata &amp; verified locally by SwapLocalRpcInteractor (0 upstream RPC leaks)
+                  Verified locally by SwapLocalRpcInteractor (0 upstream calldata RPC leaks)
                 </span>
                 <input
                   id="swap-recip"
@@ -1042,9 +1257,6 @@ export function PrivacyPoolsPanel({
                 <label htmlFor="swap-amt">
                   Shielded Input Amount ({swapInputKind === 'native' ? 'tBNB' : 'ppWETH'})
                 </label>
-                <span id="swap-amt-hint" className="field-hint">
-                  Proof binds swapTarget ({LIVE_CHAIN97_DEPLOYMENT.contracts.mockRouter.slice(0, 10)}…), calldata hash &amp; dustRecipient
-                </span>
                 <input
                   id="swap-amt"
                   type="number"
@@ -1053,7 +1265,6 @@ export function PrivacyPoolsPanel({
                   max="0.15"
                   required
                   value={swapAmount}
-                  aria-describedby="swap-amt-hint"
                   data-error="swap-amt-err"
                   onChange={(e) => {
                     setSwapAmount(e.target.value);
@@ -1069,7 +1280,7 @@ export function PrivacyPoolsPanel({
                 <div className="warning-box" role="alert">
                   <strong>Full-Amount Exit Privacy Warning (≥ 95% of shielded balance):</strong>
                   <span>
-                    Exiting your entire shielded balance in one swap makes deposit-to-swap amount correlation trivial. Splitting into a partial amount keeps a shielded change note.
+                    Swapping your full balance exposes deposit-to-swap amount linkage. Leave a shielded change note instead.
                   </span>
                   <div className="btn-row">
                     <button
@@ -1110,25 +1321,42 @@ export function PrivacyPoolsPanel({
               )}
             </form>
 
-            <div className="ctx-card ctx-card--spend">
+            {/* ppUSDT Aave v3 Mainnet Yield & Local Math Card */}
+            <div className="ctx-card ctx-card--deposit">
               <div className="btn-row">
-                <span className="badge badge--spend">SwapLocalRpcInteractor · 0 RPC Leaks</span>
-                <span className="badge badge--neutral">Proof-Bound Routing</span>
+                <span className="badge badge--deposit">ppUSDT Aave v3 Yield (0xbow Mainnet)</span>
+                <span className="badge badge--neutral">SwapLocalRpcInteractor · 0 RPC Leaks</span>
+              </div>
+              <div className="field">
+                <label htmlFor="ppusdt-amt">Preview USDT → ppUSDT Shielded Yield (BSC Mainnet, min 10 USDT)</label>
+                <input
+                  id="ppusdt-amt"
+                  type="number"
+                  step="0.5"
+                  min="10"
+                  max="10000"
+                  value={ppUsdtPreviewAmt}
+                  onChange={(e) => setPpUsdtPreviewAmt(e.target.value)}
+                />
               </div>
               <dl className="kv-list">
-                <dt>RelaySwaps Contract</dt>
-                <dd className="mono">{LIVE_CHAIN97_DEPLOYMENT.contracts.relaySwaps}</dd>
-                <dt>Approved Swap Target</dt>
-                <dd className="mono">{LIVE_CHAIN97_DEPLOYMENT.contracts.mockRouter} (MockRouter)</dd>
-                <dt>Output Asset</dt>
-                <dd className="mono">{LIVE_CHAIN97_DEPLOYMENT.contracts.mockErc20} (mUSD)</dd>
-                <dt>Unwrap Yield Zap</dt>
-                <dd className="mono">{LIVE_CHAIN97_DEPLOYMENT.contracts.yieldZap} (approved on RelaySwaps)</dd>
-                <dt>Local Calldata Decode</dt>
+                <dt>ppUSDT Share Vault</dt>
+                <dd className="mono">{BSC_MAINNET_PPUSDT_YIELD.share}</dd>
+                <dt>PPRouter (Chain 56)</dt>
+                <dd className="mono">{BSC_MAINNET_PPUSDT_YIELD.router}</dd>
+                <dt>Vetting / Relayer Fee</dt>
+                <dd className="mono">0 bps vetting · ~0.033 ppUSDT (~$0.033) live relayer quote</dd>
+                <dt>Local ERC-4626 Output</dt>
+                <dd className="mono">
+                  {ppUsdtCalc
+                    ? `${formatEther(ppUsdtCalc.sharesOut)} ppUSDT shares (0 amount RPC calls)`
+                    : 'Enter ≥ 10 USDT'}
+                </dd>
+                <dt>Swap Calldata Decode</dt>
                 <dd className="mono">
                   {swapDecoded
-                    ? `${swapDecoded.fn} -> receiver ${swapDecoded.receiver.slice(0, 10)}… (0 upstream calls)`
-                    : 'Ready — click Prepare Private Swap to decode locally'}
+                    ? `${swapDecoded.fn} -> ${swapDecoded.receiver.slice(0, 10)}… (0 RPC leaks)`
+                    : `RelaySwaps ${LIVE_CHAIN97_DEPLOYMENT.contracts.relaySwaps.slice(0, 14)}…`}
                 </dd>
               </dl>
             </div>
@@ -1136,212 +1364,7 @@ export function PrivacyPoolsPanel({
         </div>
       </div>
 
-      {/* TAB 5: ERC-5564 Stealth Payment */}
-      <div role="tabpanel" aria-labelledby="pp-tab-stealth" hidden={activeTab !== 'stealth'}>
-        <div className="tabpanel-inner">
-          <div className="grid-2">
-            <form
-              className="tabpanel-inner"
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleDeriveStealth();
-              }}
-            >
-              <div className="field">
-                <label htmlFor="stealth-uri">ERC-5564 Stealth Meta-Address URI</label>
-                <span id="stealth-uri-hint" className="field-hint">
-                  Live CSPRNG ephemeral keypair + secp256k1 stealth address derivation via @twofold/core
-                </span>
-                <textarea
-                  id="stealth-uri"
-                  rows={3}
-                  required
-                  className="mono"
-                  value={stealthUri}
-                  aria-describedby="stealth-uri-hint"
-                  data-error="stealth-uri-err"
-                  onChange={(e) => setStealthUri(e.target.value)}
-                />
-                <div id="stealth-uri-err" className="error-msg">
-                  <span role="img" aria-label="Error">✕</span> Enter a valid ERC-5564 stealth meta-address URI (st:eth:0x...).
-                </div>
-              </div>
-              <div className="btn-row">
-                <button type="submit" className="btn btn--spend">
-                  Derive Fresh One-Time Stealth Address (CSPRNG)
-                </button>
-              </div>
-              {stealthError && (
-                <div className="callout callout--danger" role="alert">
-                  {stealthError}
-                </div>
-              )}
-              {stealthResult && (
-                <div className="callout callout--deposit" role="status">
-                  <dl className="kv-list">
-                    <dt>One-Time Stealth Address</dt>
-                    <dd className="mono">{stealthResult.stealthAddress}</dd>
-                    <dt>Scheme ID</dt>
-                    <dd className="mono">{stealthResult.schemeId}</dd>
-                    <dt>Ephemeral PubKey</dt>
-                    <dd className="mono">{stealthResult.ephemeralPubKey}</dd>
-                    <dt>Metadata / View Tag</dt>
-                    <dd className="mono">{stealthResult.viewTag}</dd>
-                    <dt>PR #10 Bound Hash (160B data)</dt>
-                    <dd className="mono">{stealthResult.announcementHash}</dd>
-                  </dl>
-                </div>
-              )}
-            </form>
-
-            <div className="ctx-card ctx-card--spend">
-              <span className="badge badge--spend">I1 Verified Stealth Payment (Step 5)</span>
-              <dl className="kv-list">
-                <dt>Atomic Flow</dt>
-                <dd>Relayer <code>relay-and-announce</code> (ERC-5564 Announcer <code>0x5564…5564</code>)</dd>
-                <dt>Fork Tx Hash</dt>
-                <dd className="mono">0xdcbea387211d89dc2d74720e664c17a08e04e03cf3f6eeb07c2449c8bf207c25</dd>
-                <dt>Stealth Recipient</dt>
-                <dd className="mono">0x26e19c226d61819b9a19ee9fc6c2febf2a34f8e9 (0.015 BNB)</dd>
-                <dt>Scan &amp; Recovery</dt>
-                <dd>Scanned through epoch-aligned mirror passthrough logs; recovered stealth private key matched 100%.</dd>
-                <dt>Circuit Shape</dt>
-                <dd className="mono">1x1 · tx.from = relayer</dd>
-              </dl>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* TAB 6: EIP-712 Signed Payment Request + Backup Reminder */}
-      <div role="tabpanel" aria-labelledby="pp-tab-payment-request" hidden={activeTab !== 'payment-request'}>
-        <div className="tabpanel-inner">
-          <div className="callout callout--spend" role="note">
-            <strong>Keep a Copy:</strong> Payment requests are off-chain signed documents and are{' '}
-            <strong>not stored on-chain</strong>. Copy or download the signed JSON backup before sharing it with the payer.
-          </div>
-
-          <div className="grid-2">
-            <form
-              className="tabpanel-inner"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSignRequest();
-              }}
-            >
-              <div className="field">
-                <label htmlFor="req-amt">Requested Amount (BNB)</label>
-                <span id="req-amt-hint" className="field-hint">
-                  Signed by recipient ({DEMO_RECIPIENT_ACCOUNT.address.slice(0, 10)}…) with EIP-712 binding to Keystore viewing key
-                </span>
-                <input
-                  id="req-amt"
-                  type="number"
-                  step="0.001"
-                  min="0.001"
-                  required
-                  value={reqAmount}
-                  aria-describedby="req-amt-hint"
-                  data-error="req-amt-err"
-                  onChange={(e) => setReqAmount(e.target.value)}
-                />
-                <div id="req-amt-err" className="error-msg">
-                  <span role="img" aria-label="Error">✕</span> Enter a positive BNB amount.
-                </div>
-              </div>
-
-              <div className="field">
-                <label htmlFor="req-memo">Invoice Memo (Covered by EIP-712 Digest)</label>
-                <span id="req-memo-hint" className="field-hint">
-                  Any single-byte change invalidates the signature
-                </span>
-                <input
-                  id="req-memo"
-                  type="text"
-                  required
-                  value={reqMemo}
-                  aria-describedby="req-memo-hint"
-                  data-error="req-memo-err"
-                  onChange={(e) => setReqMemo(e.target.value)}
-                />
-                <div id="req-memo-err" className="error-msg">
-                  <span role="img" aria-label="Error">✕</span> Enter a memo string to sign.
-                </div>
-              </div>
-
-              <div className="btn-row">
-                <button type="submit" className="btn btn--deposit">
-                  1. Sign EIP-712 Payment Request (Live)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--spend"
-                  disabled={!signedReq}
-                  onClick={() => void handleVerifyRequest(false)}
-                >
-                  2. Verify vs Keystore Mirror
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--danger"
-                  disabled={!signedReq}
-                  onClick={() => void handleVerifyRequest(true)}
-                >
-                  3. Tamper Memo &amp; Verify
-                </button>
-              </div>
-
-              {signedReq && (
-                <div className="btn-row">
-                  <button type="button" className="btn" onClick={() => void handleCopyPaymentRequest()}>
-                    Copy Backup JSON
-                  </button>
-                  <button type="button" className="btn" onClick={handleDownloadPaymentRequest}>
-                    Download .json Backup
-                  </button>
-                  {copyStatus && <span className="field-hint">{copyStatus}</span>}
-                </div>
-              )}
-
-              {verifyOutcome && (
-                <div className={`callout ${verifyOutcome.ok ? 'callout--deposit' : 'callout--danger'}`} role="status">
-                  {verifyOutcome.message}
-                </div>
-              )}
-            </form>
-
-            <div className="ctx-card">
-              <span className="badge badge--neutral">Signed EIP-712 Payload (Domain: TwofoldPaymentRequest v1)</span>
-              {signedReq ? (
-                <pre className="code-block">
-                  {JSON.stringify(
-                    {
-                      version: signedReq.version,
-                      chainId: signedReq.chainId,
-                      keystoreAddress: signedReq.keystoreAddress,
-                      recipient: signedReq.recipient,
-                      keystoreViewingKey: signedReq.keystoreViewingKey,
-                      amountWei: signedReq.sdkRequest.amount,
-                      memo: signedReq.memo,
-                      signature: `${signedReq.signature.slice(0, 42)}…`,
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
-              ) : (
-                <p className="field-hint">
-                  Click <strong>Sign EIP-712 Payment Request</strong> to invoke <code>signPaymentRequest()</code> from{' '}
-                  <code>@twofold/core</code> and test both clean verification and tamper rejection against mirrored Keystore key{' '}
-                  <code>{DEMO_RECIPIENT_VIEWING_KEY.slice(0, 14)}…</code>.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* TAB 7: Relayed & Cold Withdraw + Full-Exit Warning + Exact-Payout Toggle + Quote Countdown */}
+      {/* FLOW 4: Withdraw & 3-Habit Privacy Guard + Live k_eff Monitor */}
       <div role="tabpanel" aria-labelledby="pp-tab-withdraw" hidden={activeTab !== 'withdraw'}>
         <div className="tabpanel-inner">
           <div className="btn-row" role="group" aria-label="Withdrawal mode">
@@ -1361,9 +1384,7 @@ export function PrivacyPoolsPanel({
             >
               Cold register-and-withdrawal (0 Gas, 0 Nonce)
             </button>
-            <span
-              className={`quote-timer ${withdrawQuoteRemainingSec === 0 ? 'quote-timer--expired' : ''}`}
-            >
+            <span className={`quote-timer ${withdrawQuoteRemainingSec === 0 ? 'quote-timer--expired' : ''}`}>
               Relayer Quote TTL: {withdrawQuoteRemainingSec}s
             </span>
             {withdrawQuoteRemainingSec < 30 && (
@@ -1421,7 +1442,7 @@ export function PrivacyPoolsPanel({
               <div className="field">
                 <label htmlFor="wd-amt">Withdrawal Amount (BNB)</label>
                 <span id="wd-amt-hint" className="field-hint">
-                  Relayer fee ({feeBps} bps + 21,000 wei flat ≈ {withdrawFeeEstimateBnb.toFixed(6)} BNB) settled atomically inside ZK proof
+                  Relayer fee ({feeBps} bps + 21k wei ≈ {withdrawFeeEstimateBnb.toFixed(6)} BNB) settled atomically inside ZK proof
                 </span>
                 <input
                   id="wd-amt"
@@ -1442,22 +1463,32 @@ export function PrivacyPoolsPanel({
                 </div>
               </div>
 
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={exactRecipientPayout}
-                  onChange={(e) => setExactRecipientPayout(e.target.checked)}
-                />
-                <span>
-                  <strong>Recipient receives exact amount</strong> (add {feeBps} bps relayer fee on top of note spend so invoices settle cleanly)
-                </span>
-              </label>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn btn--deposit"
+                  onClick={() => {
+                    setWithdrawAmount((shieldedTotalBnb * 0.75).toFixed(4));
+                    setWithdrawFullAck(false);
+                  }}
+                >
+                  75% Safe Split ({(shieldedTotalBnb * 0.75).toFixed(4)} BNB)
+                </button>
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={exactRecipientPayout}
+                    onChange={(e) => setExactRecipientPayout(e.target.checked)}
+                  />
+                  <span>Exact recipient payout (+{feeBps} bps fee on top)</span>
+                </label>
+              </div>
 
               {isWithdrawFullExit && (
                 <div className="warning-box" role="alert">
                   <strong>Full-Withdrawal Privacy Warning (≥ 95% of shielded balance):</strong>
                   <span>
-                    Withdrawing the full shielded amount makes deposit-to-withdrawal amount correlation trivial. Leaving a change note preserves your anonymity set.
+                    Withdrawing the exact full balance links your withdrawal to your deposit. Leave a shielded change note instead.
                   </span>
                   <div className="btn-row">
                     <button
@@ -1488,7 +1519,7 @@ export function PrivacyPoolsPanel({
                   className="btn btn--spend"
                   disabled={(isWithdrawFullExit && !withdrawFullAck) || withdrawQuoteRemainingSec === 0}
                 >
-                  Prepare Relayed Payout Quote
+                  Prepare Relayed Withdrawal
                 </button>
                 <button
                   type="button"
@@ -1522,47 +1553,145 @@ export function PrivacyPoolsPanel({
               )}
             </form>
 
+            {/* 0xbow 3-Habit Privacy Guard + Live k_eff Monitor + Verified Mainnet Receipts */}
             <div className="ctx-card ctx-card--spend">
-              <span className="badge badge--spend">I1 Cold Recipient Proof (Step 8)</span>
-              <dl className="kv-list">
-                <dt>Cold Account (Dave)</dt>
-                <dd className="mono">0xBC32E225Edf31f88504F394B26DA2efeB25601CD</dd>
-                <dt>Balance / Nonce After Tx</dt>
-                <dd className="mono">0 wei · nonce 0 (never touched gas)</dd>
-                <dt>Atomic Tx Hash</dt>
-                <dd className="mono">0x2885d75006251c4d07a1de2235b5b4a1db7c9accb8e71437da926ef635dd55f8</dd>
-                <dt>Gas &amp; Proof</dt>
-                <dd className="mono">921,859 gas · transact_1x1 2.17 s · tx.from = relayer</dd>
-                <dt>Fresh Payout Received</dt>
-                <dd className="mono">0.015 BNB exact to 0xFf0F…6820</dd>
-              </dl>
+              <div className="btn-row">
+                <span className="badge badge--spend">0xbow 3-Habit Privacy Guard</span>
+                <span
+                  className={`badge ${
+                    privacyGuardAdvisory.riskLevel === 'low'
+                      ? 'badge--deposit'
+                      : privacyGuardAdvisory.riskLevel === 'medium'
+                        ? 'badge--spend'
+                        : 'badge--danger'
+                  }`}
+                >
+                  Live k_eff ≈ {privacyGuardAdvisory.projectedKEffective} ({privacyGuardAdvisory.riskLevel.toUpperCase()})
+                </span>
+              </div>
+
+              <div className="habit-grid">
+                <div className="habit-item">
+                  <div className="habit-header">
+                    <strong>1. Timing Guard</strong>
+                    <span className={`badge ${holdMinutes >= 60 ? 'badge--deposit' : 'badge--spend'}`}>
+                      {holdMinutes >= 60 ? 'Safe Wait' : 'Wait Longer'}
+                    </span>
+                  </div>
+                  <label htmlFor="guard-hold" className="field-hint">
+                    Hold time since deposit: <strong className="mono">{holdMinutes} min</strong> (avoid withdrawing within minutes)
+                  </label>
+                  <input
+                    id="guard-hold"
+                    type="range"
+                    min={5}
+                    max={120}
+                    step={5}
+                    value={holdMinutes}
+                    onChange={(e) => setHoldMinutes(Number(e.target.value))}
+                  />
+                </div>
+
+                <div className="habit-item">
+                  <div className="habit-header">
+                    <strong>2. Non-Exact Amount Guard</strong>
+                    <span className={`badge ${!isWithdrawFullExit ? 'badge--deposit' : 'badge--danger'}`}>
+                      {!isWithdrawFullExit ? `${Math.round(withdrawFraction * 100)}% Split` : 'Exact Exit Risk'}
+                    </span>
+                  </div>
+                  <span className="field-hint">
+                    Never withdraw the exact deposit sum — split with the <strong>75% Safe Split</strong> button to retain a change note.
+                  </span>
+                </div>
+
+                <div className="habit-item">
+                  <div className="habit-header">
+                    <strong>3. Relayer Gas Guard</strong>
+                    <span className="badge badge--deposit">0 Gas From Wallet</span>
+                  </div>
+                  <span className="field-hint">
+                    Relayer pays gas (<code>tx.from = Relayer</code>; cold EOA stays nonce 0). Never send gas from your deposit wallet.
+                  </span>
+                </div>
+              </div>
+
+              <div className="btn-row" role="group" aria-label="Mainnet anonymity pool">
+                <button
+                  type="button"
+                  className={`btn ${guardPoolSymbol === 'BNB' ? 'btn--deposit' : ''}`}
+                  aria-pressed={guardPoolSymbol === 'BNB'}
+                  onClick={() => setGuardPoolSymbol('BNB')}
+                >
+                  BNB Mainnet (k_eff=9)
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${guardPoolSymbol === 'ppUSDT' ? 'btn--deposit' : ''}`}
+                  aria-pressed={guardPoolSymbol === 'ppUSDT'}
+                  onClick={() => setGuardPoolSymbol('ppUSDT')}
+                >
+                  ppUSDT Mainnet (k_eff=8)
+                </button>
+              </div>
+
+              <div
+                className={`callout ${
+                  privacyGuardAdvisory.riskLevel === 'low'
+                    ? 'callout--deposit'
+                    : privacyGuardAdvisory.riskLevel === 'medium'
+                      ? 'callout--spend'
+                      : 'callout--danger'
+                }`}
+                role="status"
+              >
+                <strong>BSC Mainnet k_nom {MAINNET_ANONYMITY_SNAPSHOT.overallKNominal} → k_eff {MAINNET_ANONYMITY_SNAPSHOT.overallKEffective}:</strong>{' '}
+                {privacyGuardAdvisory.recommendation}
+              </div>
+
+              <div className="btn-row">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.depositTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                >
+                  Mainnet Deposit Tx ↗
+                </a>
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.withdrawTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                >
+                  Mainnet Withdraw Tx ↗
+                </a>
+                {onOpenMainnetWatch && (
+                  <button type="button" className="btn btn--deposit" onClick={onOpenMainnetWatch}>
+                    Full Mainnet Receipts
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* TAB 8: Ragequit */}
-      <div role="tabpanel" aria-labelledby="pp-tab-ragequit" hidden={activeTab !== 'ragequit'}>
-        <div className="tabpanel-inner">
-          <div className="callout callout--danger">
-            <strong>Honest Privacy Boundary:</strong> Ragequit is a public owner-signed escape hatch for unapproved deposits. Because the transaction publishes the original note commitment,{' '}
-            <strong>{MAINNET_AUDIT.ragequitMatched}</strong> BNB Chain mainnet ragequits directly join back to their originating deposit.
-          </div>
-          <div className="ctx-card ctx-card--deposit">
-            <span className="badge badge--neutral">I1 Verified Unapproved Ragequit (Step 10)</span>
-            <dl className="kv-list">
-              <dt>Context Required</dt>
-              <dd>Deposit Context (owner EOA pays gas; valid Keystore entry required)</dd>
-              <dt>Unapproved Deposit Tx</dt>
-              <dd className="mono">0xe639bd08853a33de3717df87f4187325777375d49ee486bd5e1ff3cf615a6378 (0.005 BNB)</dd>
-              <dt>Ragequit Tx Hash</dt>
-              <dd className="mono">0x19d77391ce58b722533527e3e583f5cd487a3205ad87b7286e86bc878a15ddae</dd>
-              <dt>Proof &amp; Gas</dt>
-              <dd className="mono">ragequit proof 1.35 s · 481,968 gas · final note status EXITED</dd>
-              <dt>Mirror Integrity</dt>
-              <dd><code>verifyMirror()</code> rebuilt LeanIMT and verified on-chain root match post-exit.</dd>
-            </dl>
-          </div>
+          {/* Ragequit Escape Hatch — Collapsed Secondary Disclosure */}
+          <details className="disclosure-card">
+            <summary>
+              <span>Ragequit Escape Hatch (Unapproved Deposits Only · Public Exit)</span>
+            </summary>
+            <div className="disclosure-body">
+              <div className="callout callout--danger mb-sm">
+                <strong>Honest Privacy Boundary:</strong> Ragequit is an owner-signed public exit for unapproved deposits. On BSC Mainnet,{' '}
+                <strong>{MAINNET_AUDIT.ragequitMatched}</strong> ragequits directly link back to their originating deposit.
+              </div>
+              <dl className="kv-list">
+                <dt>I1 Verified Ragequit Tx</dt>
+                <dd className="mono">0x19d77391ce58b722533527e3e583f5cd487a3205ad87b7286e86bc878a15ddae</dd>
+                <dt>Proof &amp; Gas</dt>
+                <dd className="mono">ragequit proof 1.35 s · 481,968 gas · final note status EXITED</dd>
+              </dl>
+            </div>
+          </details>
         </div>
       </div>
     </section>

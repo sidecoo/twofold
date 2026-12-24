@@ -14,6 +14,7 @@ export { SILENT_LOGGER } from './logger.ts';
 
 export {
   EPOCH_BLOCKS,
+  BSC_MAINNET_PPUSDT_YIELD,
   BSC_MAINNET_READONLY_PROFILE,
   createBscMainnetProfile,
   createBscTestnetProfile,
@@ -124,6 +125,17 @@ export type {
 
 export { readMainnetOverview } from './mainnet.ts';
 export type { MainnetReadonlyOverview, MainnetOverviewOptions } from './mainnet.ts';
+export {
+  MAINNET_APPROVE_GAS,
+  MAINNET_YIELD_DEPOSIT_GAS,
+  MAINNET_KEYSTORE_SETUP_GAS,
+  DEFAULT_MAX_MAINNET_NET_COST_USD,
+  evaluateMainnetYieldStealthQuote,
+} from './mainnet-yield-quote.ts';
+export type {
+  MainnetYieldStealthQuoteInput,
+  MainnetYieldStealthQuoteSummary,
+} from './mainnet-yield-quote.ts';
 
 export {
   TwofoldWallet,

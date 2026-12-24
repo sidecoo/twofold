@@ -85,6 +85,6 @@ describe('P0 browser Buffer polyfill and RT-03 browser guard / UI honesty', () =
     });
     expect(rootEl.textContent).not.toContain('Tore down tunnel');
     expect(rootEl.textContent).not.toContain('wiped IndexedDB');
-    expect(rootEl.textContent).toContain('Recorded Fork Evidence');
+    expect(rootEl.textContent).toContain('BSC Testnet Live (Chain 97)');
   });
 });

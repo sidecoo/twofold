@@ -34,31 +34,69 @@ function mountApp(): HTMLDivElement {
   return rootEl;
 }
 
-describe('Twofold Privacy Pools v2 Web Wallet UI', () => {
-  it('defaults to Privacy Pools v2 Wallet with Dual Balance Strip, Yield Math, and Private Swap tab', () => {
+describe('Twofold Privacy Pools v2 Web Wallet UI (v4 Wallet-First)', () => {
+  it('boots directly into BSC Testnet Live Wallet with 4 consumer flows and NO Nym exit-IP top ribbon', () => {
     const container = mountApp();
     expect(container.textContent).toContain('Privacy Pools v2 Wallet — Private Payments, Swaps & Yield');
+    expect(container.textContent).toContain('BSC Testnet Live (Chain 97)');
+    expect(container.textContent).toContain('1-Click Free Testnet tBNB (Faucet)');
     expect(container.textContent).toContain('Shielded Pool Balance');
-    expect(container.textContent).toContain('Local ERC-4626 / PPRouter Math');
-    expect(container.textContent).toContain('Recorded Fork Evidence');
 
-    // Open Private Swap tab
+    // No top Nym Transport / Exit IP ribbon on initial canvas; network privacy lives in closed optional <details> drawer
+    expect(container.querySelector('.context-ribbon')).toBeNull();
+    const drawer = container.querySelector('details.privacy-drawer') as HTMLDetailsElement | null;
+    expect(drawer).toBeTruthy();
+    expect(drawer!.open).toBe(false);
+    expect(drawer!.querySelector('summary')?.textContent).toContain('Advanced Network Privacy');
+
+    // Exactly 4 consolidated consumer wallet flow tabs
+    const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+      '1. Deposit & Shield',
+      '2. Private Send & Stealth',
+      '3. Swap & Yield',
+      '4. Withdraw & Privacy Guard',
+    ]);
+
+    // Flow 2: Private Send & Stealth (incl. PR #10 proof-context protection)
+    const sendTab = container.querySelector('#pp-tab-send') as HTMLButtonElement | null;
+    expect(sendTab).toBeTruthy();
+    act(() => {
+      sendTab!.click();
+    });
+    const stealthBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('ERC-5564 Stealth Pay'),
+    );
+    expect(stealthBtn).toBeTruthy();
+    act(() => {
+      stealthBtn!.click();
+    });
+    expect(container.textContent).toContain('PR #10 (INTL-06(a)) Proof-Context Protection');
+
+    // Flow 3: Swap & Yield (RelaySwaps + ppUSDT Aave v3 yield)
     const swapTab = container.querySelector('#pp-tab-swap') as HTMLButtonElement | null;
     expect(swapTab).toBeTruthy();
     act(() => {
       swapTab!.click();
     });
     expect(container.textContent).toContain('1:1 Simulated Testnet Liquidity (MockRouter)');
-    expect(container.textContent).toContain('SwapLocalRpcInteractor');
+    expect(container.textContent).toContain('ppUSDT Aave v3 Yield (0xbow Mainnet)');
+    expect(container.textContent).toContain('0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2');
   });
 
-  it('triggers Full-Withdrawal Privacy Warning at >=95% balance and offers 75% quick-action', () => {
+  it('shows 0xbow 3-Habit Privacy Guard, triggers Full-Withdrawal Warning at >=95%, and offers 75% quick-action', () => {
     const container = mountApp();
     const wdTab = container.querySelector('#pp-tab-withdraw') as HTMLButtonElement | null;
     expect(wdTab).toBeTruthy();
     act(() => {
       wdTab!.click();
     });
+
+    expect(container.textContent).toContain('0xbow 3-Habit Privacy Guard');
+    expect(container.textContent).toContain('1. Timing Guard');
+    expect(container.textContent).toContain('2. Non-Exact Amount Guard');
+    expect(container.textContent).toContain('3. Relayer Gas Guard');
+    expect(container.textContent).toContain('BSC Mainnet k_nom 242 → k_eff 17');
 
     const input = container.querySelector('#wd-amt') as HTMLInputElement | null;
     expect(input).toBeTruthy();
@@ -83,20 +121,22 @@ describe('Twofold Privacy Pools v2 Web Wallet UI', () => {
     expect(container.textContent).not.toContain('Full-Withdrawal Privacy Warning');
   });
 
-  it('switches to BNB Mainnet Read-Only mode and shows 0xbow empirical stats', () => {
+  it('switches to Mainnet Read-Only mode and shows 0xbow empirical stats without browser mainnet signing', () => {
     const container = mountApp();
     const mainnetBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('BNB Mainnet Read-Only (0xbow)'),
+      b.textContent?.includes('Mainnet Read-Only (0xbow)'),
     );
+    expect(mainnetBtn).toBeTruthy();
     act(() => {
       mainnetBtn!.click();
     });
     expect(container.textContent).toContain('99.0%');
     expect(container.textContent).toContain('219 / 291 / 54');
     expect(container.textContent).toContain('0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed');
+    expect(container.textContent).toContain('Read-Only · 0 Browser Funds');
   });
 
-  it('navigates to Receipt Auditor (/verify) and Privacy & Evidence with 5 planted leak refusals', () => {
+  it('navigates to Receipt Auditor (/verify) and Mainnet & Privacy with 5 planted leak refusals', () => {
     const container = mountApp();
 
     const navTo = (label: string) => {
@@ -113,7 +153,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI', () => {
     expect(container.textContent).toContain('Selective-Disclosure Compliance Receipt Auditor (/verify)');
     expect(container.textContent).toContain('0xbow Compatible Schema');
 
-    navTo('Privacy & Evidence');
+    navTo('Mainnet & Privacy');
     expect(container.textContent).toContain('Zero-Leak Mirror & Egress Policy Self-Test');
     const fireBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Fire 5 Planted Targeted Leaks'),
@@ -199,8 +239,8 @@ describe('Twofold Privacy Pools v2 Web Wallet UI', () => {
     });
     expect(container.textContent).toContain('VERIFIED & ANNOUNCED');
 
-    // 3. Privacy & Evidence MainnetWatchPanel (live BSC Mainnet proof, k_eff, ETHBEAT, 6 PQAI proxies)
-    navTo('Privacy & Evidence');
+    // 3. Mainnet & Privacy Watch Panel (live BSC Mainnet proof, k_eff, ETHBEAT, 6 PQAI proxies)
+    navTo('Mainnet & Privacy');
     expect(container.textContent).toContain('0x60eac2775abfbbed721cbd6fb338037c76c976a3c87a4059f47865875383c12f');
     expect(container.textContent).toContain('0x1bd8000063e890df73d5bf4660843a50ba97ba7c0808b96267851d5cd46907b1');
     expect(container.textContent).toContain('k_nom 242 → k_eff 17');

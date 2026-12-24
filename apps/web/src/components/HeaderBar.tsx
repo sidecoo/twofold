@@ -1,6 +1,6 @@
 import type { ContextRole } from '../lib/core-bridge.ts';
 
-export type OperatingMode = 'fork-evidence' | 'bsc-testnet-live' | 'mainnet-readonly';
+export type OperatingMode = 'bsc-testnet-live' | 'mainnet-readonly' | 'fork-evidence';
 export type PrimarySection = 'privacy-pools' | 'receipt-auditor' | 'visibility-evidence';
 
 export interface ActiveContextInfo {
@@ -23,7 +23,7 @@ interface HeaderBarProps {
 const NAV_ITEMS: ReadonlyArray<{ id: PrimarySection; label: string }> = [
   { id: 'privacy-pools', label: 'Privacy Pools Wallet' },
   { id: 'receipt-auditor', label: 'Receipt Auditor (/verify)' },
-  { id: 'visibility-evidence', label: 'Privacy & Evidence' },
+  { id: 'visibility-evidence', label: 'Mainnet & Privacy' },
 ];
 
 export function HeaderBar({
@@ -33,49 +33,8 @@ export function HeaderBar({
   onSectionChange,
   activeContext,
 }: HeaderBarProps) {
-  const ribbonClass =
-    mode === 'mainnet-readonly'
-      ? 'context-ribbon context-ribbon--readonly'
-      : activeContext.role === 'deposit'
-        ? 'context-ribbon context-ribbon--deposit'
-        : 'context-ribbon context-ribbon--spend';
-
   return (
-    <header>
-      <div className={ribbonClass} role="status" aria-live="polite">
-        <div className="ribbon-group">
-          {mode === 'mainnet-readonly' ? (
-            <span className="badge badge--mainnet">● Mainnet Read-Only · Chain 56</span>
-          ) : activeContext.role === 'deposit' ? (
-            <span className="badge badge--deposit">◆ Deposit Context Active</span>
-          ) : (
-            <span className="badge badge--spend">▲ Spend Context Active</span>
-          )}
-          <span className="ribbon-kv">
-            <span>Transport</span>
-            <strong className="mono">{activeContext.gateway}</strong>
-          </span>
-          <span className="ribbon-kv">
-            <span>Exit IP</span>
-            <strong className="mono">{activeContext.exitIp}</strong>
-          </span>
-        </div>
-        <div className="ribbon-group">
-          <span className="badge badge--deposit">CSP Enforced · 0 External CDNs</span>
-          <span className="badge badge--neutral">
-            Browser Guard: {activeContext.guardViolations} Leaks
-          </span>
-          <a
-            href="https://github.com/sidecoo/twofold"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="badge badge--neutral"
-          >
-            GitHub ↗
-          </a>
-        </div>
-      </div>
-
+    <header className="site-header">
       <div className="topbar">
         <div className="topbar-inner">
           <div className="brand">
@@ -92,31 +51,78 @@ export function HeaderBar({
             </div>
           </div>
 
-          <div className="mode-bar" role="group" aria-label="Operating Mode">
-            <button
-              type="button"
-              className="mode-btn"
-              aria-pressed={mode === 'fork-evidence'}
-              onClick={() => onModeChange('fork-evidence')}
-            >
-              Recorded Fork Evidence (I1)
-            </button>
-            <button
-              type="button"
-              className="mode-btn"
-              aria-pressed={mode === 'bsc-testnet-live'}
-              onClick={() => onModeChange('bsc-testnet-live')}
-            >
-              BSC Testnet Live (Chain 97)
-            </button>
-            <button
-              type="button"
-              className="mode-btn mode-btn--mainnet"
-              aria-pressed={mode === 'mainnet-readonly'}
-              onClick={() => onModeChange('mainnet-readonly')}
-            >
-              BNB Mainnet Read-Only (0xbow)
-            </button>
+          <div className="header-controls">
+            <div className="mode-bar" role="group" aria-label="Operating Mode">
+              <button
+                type="button"
+                className="mode-btn mode-btn--testnet"
+                aria-pressed={mode === 'bsc-testnet-live'}
+                onClick={() => onModeChange('bsc-testnet-live')}
+              >
+                BSC Testnet Live
+              </button>
+              <button
+                type="button"
+                className="mode-btn mode-btn--mainnet"
+                aria-pressed={mode === 'mainnet-readonly'}
+                onClick={() => onModeChange('mainnet-readonly')}
+              >
+                Mainnet Read-Only (0xbow)
+              </button>
+              <button
+                type="button"
+                className="mode-btn"
+                aria-pressed={mode === 'fork-evidence'}
+                onClick={() => onModeChange('fork-evidence')}
+              >
+                Recorded Evidence
+              </button>
+            </div>
+
+            <details className="privacy-drawer">
+              <summary className="privacy-pill">
+                <span>Advanced Network Privacy</span>
+                <span className="privacy-pill-meta mono">0 RPC Leaks</span>
+              </summary>
+              <div className="privacy-drawer-body">
+                <dl className="kv-list">
+                  <dt>Local Chain Mirror</dt>
+                  <dd>
+                    <strong>0 targeted RPC queries</strong> (epoch-aligned 10,000-block bulk logs &amp; root-verified ASP leaf sets)
+                  </dd>
+                  <dt>Browser Leak Guard</dt>
+                  <dd className="mono">
+                    {activeContext.guardViolations} violations · Strict CSP · 0 external CDNs
+                  </dd>
+                  <dt>Active Context</dt>
+                  <dd className="mono">
+                    {activeContext.role} ({activeContext.rpcUrl})
+                  </dd>
+                  <dt>Optional CLI Mixnet</dt>
+                  <dd>
+                    Run <code>apps/cli</code> for dual-exit Nym Mixnet routing (last verified exits:{' '}
+                    <span className="mono">{activeContext.exitIp}</span> via <span className="mono">{activeContext.gateway}</span>)
+                  </dd>
+                </dl>
+                <div className="btn-row mt-sm">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onSectionChange('visibility-evidence')}
+                  >
+                    Open Mainnet &amp; Privacy Audit
+                  </button>
+                  <a
+                    href="https://github.com/sidecoo/twofold"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                  >
+                    GitHub Source ↗
+                  </a>
+                </div>
+              </div>
+            </details>
           </div>
         </div>
       </div>

@@ -25,7 +25,21 @@ export interface NativeYieldConfig {
   shareDecimals: number;
   underlyingDecimals: number;
   underlyingSymbol?: string;
+  /** True for native gas-token yield deposits (e.g. BNB -> ppWETH on testnet); false for ERC-20 yield (e.g. USDT -> ppUSDT on BSC Mainnet). Defaults to true. */
+  nativeMode?: boolean;
 }
+
+/** Official 0xbow BSC Mainnet (Chain 56) ppUSDT Aave v3 yield deployment (from v2.fastrelay.xyz/v1/details/evm/56). */
+export const BSC_MAINNET_PPUSDT_YIELD: NativeYieldConfig = {
+  share: '0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2' as Address,
+  underlying: '0x55d398326f99059fF775485246999027B3197955' as Address,
+  router: '0x9929Ad2Edc2E0B5D59C3f5b2910812D0c8b84E16' as Address,
+  zap: '0xc0FBB5D5936a6f089C1B30Ff0Fd0BEAd27b9F766' as Address,
+  shareDecimals: 18,
+  underlyingDecimals: 18,
+  underlyingSymbol: 'USDT',
+  nativeMode: false,
+};
 
 export interface SwapTestnetConfig {
   mockRouter: Address;
@@ -79,6 +93,7 @@ export const BSC_MAINNET_READONLY_PROFILE: ChainProfile = {
   deploymentBlock: 119_401_450n,
   epochBlocks: EPOCH_BLOCKS,
   seedFromSnapshot: true,
+  yieldNative: BSC_MAINNET_PPUSDT_YIELD,
   announcerAddress: CANONICAL_ANNOUNCER_ADDRESS as Address,
 };
 
