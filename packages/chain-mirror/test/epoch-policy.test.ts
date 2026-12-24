@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { COMMITMENT_LEAF_TAG as SDK_COMMITMENT_LEAF_TAG, LIFI_EXECUTOR_SCREENING_ABI, PP_ROUTER_ABI, PP_YIELD_TOKEN_ABI } from "@0xbow/privacy-pools-v2-sdk";
@@ -60,7 +60,7 @@ describe("epoch alignment", () => {
     });
 });
 
-describe("ABI fragments match the forge artifacts", () => {
+describe.skipIf(!existsSync(CONTRACTS_OUT))("ABI fragments match the forge artifacts", () => {
     const artifact = (name: string) => JSON.parse(readFileSync(join(CONTRACTS_OUT, `${name}.sol`, `${name}.json`), "utf8")).abi as Abi;
 
     it("PoolVault events and getters", () => {
