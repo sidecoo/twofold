@@ -7,6 +7,7 @@
   - ASP + Faucet: `https://twofold-asp.sidecoo.com` (`/health`, `/rules`, `/association-set/root`, `/faucet`; `/labels/:n/status` permanently `404`)
   - Relayer: `https://twofold-relay.sidecoo.com` (`/v1/details/evm/97`)
 - **Repository:** [https://github.com/sidecoo/twofold](https://github.com/sidecoo/twofold)
+- **Demo Video:** [https://youtu.be/76bEwNJGYuM](https://youtu.be/76bEwNJGYuM)
 - **Hackathon Track:** **Privacy Pools — Private Payments, Swaps, and Yield** (BNB Chain Privacy Hackathon)
 
 ---
