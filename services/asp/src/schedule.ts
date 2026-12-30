@@ -37,7 +37,7 @@ export function nextSlot(config: Config, now: Date): Date {
 
 export function currentSlotInfo(config: Config): Record<string, unknown> {
     return config.batchMode === "demo"
-        ? { label: "DEMO MODE: batches every " + config.demoIntervalSeconds / 60 + " minutes, for recordings only" }
+        ? { label: `Testnet fast batches (${config.demoIntervalSeconds / 60} min)` }
         : {};
 }
 

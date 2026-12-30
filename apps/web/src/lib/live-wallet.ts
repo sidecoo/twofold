@@ -1,16 +1,22 @@
-// Live Chain-97 browser wallet controller:
-// - Default mode: Ephemeral in-browser testnet wallet (CSPRNG key, zero MetaMask required)
-//   paired with Twofold's self-operated Chain-97 ASP faucet (POST /faucet).
-// - Optional mode: MetaMask / EIP-1193 browser wallet (auto switches to Chain 97).
-// - Strict lifecycle hygiene: Clear Session / pagehide wipes ephemeral key, circuit artifact buffers,
-//   and terminates the dedicated Groth16 Web Worker.
-import type { Address, EIP1193Provider, Hex } from '@0xbow/privacy-pools-v2-sdk';
+// Live Chain-97 & Opt-In BSC Mainnet (Chain 56) browser wallet controller:
+// - Default Chain-97 mode: Ephemeral in-browser testnet wallet (CSPRNG key, zero MetaMask required)
+//   paired with Twofold's self-operated Chain-97 ASP faucet (POST /faucet) + receipt confirmation wait.
+// - Optional MetaMask / EIP-1193 mode: supports both BSC Testnet (Chain 97) and opt-in BSC Mainnet
+//   (Chain 56 · 0xbow Live) with explicit small-amount safety guardrails (recommended <= 0.05 BNB).
+// - H4 Privacy Hygiene: public gas balance (`eth_getBalance`) is NEVER polled automatically on idle
+//   page boot for brand-new ephemeral wallets; it is only queried after faucet confirmation, explicit
+//   MetaMask connect, or manual balance refresh — while all shielded note/nullifier/Keystore reads
+//   stay 100% local inside `@twofold/chain-mirror` (0 targeted shielded-pool RPC queries).
+import type { Address, EIP1193Provider, Hash, Hex } from '@0xbow/privacy-pools-v2-sdk';
 import { createPublicClient, formatEther, http } from 'viem';
-import { bscTestnet } from 'viem/chains';
+import { bsc, bscTestnet } from 'viem/chains';
 import {
+  BSC_MAINNET_PPUSDT_YIELD,
   DEFAULT_TESTNET_PROFILE,
+  createBscMainnetProfile,
   createEip1193WalletSigner,
   createEphemeralWalletSigner,
+  type ChainProfile,
   type EphemeralWalletHandle,
   type WalletSigner,
 } from './core-bridge.ts';
@@ -18,6 +24,8 @@ import { VerifiedFetchCircuitArtifacts } from './circuit-artifacts.ts';
 import { BrowserWorkerProver, type ProvingProgressEvent } from './worker-prover.ts';
 
 export type WalletKind = 'ephemeral' | 'metamask';
+
+export const MAINNET_SAFE_RECOMMENDED_MAX_BNB = 0.05;
 
 export interface LiveAspStatus {
   readonly online: boolean;
@@ -31,11 +39,17 @@ export interface LiveAspStatus {
   readonly batchLabel: string | null;
   readonly faucetEnabled: boolean;
   readonly faucetDripWei?: string;
+  readonly faucetDailyMaxWei?: string;
+  readonly faucetRemainingDailyWei?: string;
   readonly error?: string;
 }
 
 export interface LiveRelayerStatus {
   readonly online: boolean;
+  readonly relayerAddress?: Address;
+  readonly relayContract?: Address;
+  readonly relaySwapsContract?: Address;
+  readonly swapsSupported?: boolean;
   readonly feeBps: number | null;
   readonly flatFeeWei: string | null;
   readonly quoteExpirationMs: number;
@@ -44,7 +58,7 @@ export interface LiveRelayerStatus {
 
 export interface FaucetClaimResult {
   readonly ok: boolean;
-  readonly txHash?: Hex;
+  readonly txHash?: Hash;
   readonly amountWei?: string;
   readonly remainingDailyBudgetWei?: string;
   readonly error?: string;
@@ -62,6 +76,8 @@ const ERC20_BALANCE_OF_ABI = [
 
 export interface BrowserWalletSession {
   readonly kind: WalletKind;
+  readonly chainId: 56 | 97;
+  readonly profile: ChainProfile;
   readonly address: Address;
   readonly signer: WalletSigner;
   readonly ephemeral?: EphemeralWalletHandle;
@@ -74,15 +90,18 @@ export interface BrowserWalletSession {
 export function initEphemeralBrowserSession(opts?: {
   onProgress?: (ev: ProvingProgressEvent) => void;
 }): BrowserWalletSession {
+  const profile = DEFAULT_TESTNET_PROFILE;
   const ephemeral = createEphemeralWalletSigner({
-    chainId: DEFAULT_TESTNET_PROFILE.chainId,
-    rpcUrl: DEFAULT_TESTNET_PROFILE.rpcUrl,
+    chainId: profile.chainId,
+    rpcUrl: profile.rpcUrl,
   });
   const artifacts = new VerifiedFetchCircuitArtifacts('/circuits');
   const prover = new BrowserWorkerProver({ onProgress: opts?.onProgress });
 
   return {
     kind: 'ephemeral',
+    chainId: 97,
+    profile,
     address: ephemeral.address,
     signer: ephemeral.signer,
     ephemeral,
@@ -96,13 +115,22 @@ export function initEphemeralBrowserSession(opts?: {
   };
 }
 
-/** Connects an EIP-1193 browser wallet (e.g. MetaMask) and switches to BSC Testnet (chain 97). */
+/** Connects an EIP-1193 browser wallet (MetaMask, Rabby, etc.) on Chain 97 or opt-in BSC Mainnet (Chain 56). */
 export async function connectMetaMaskBrowserSession(opts?: {
+  chainId?: 56 | 97;
   onProgress?: (ev: ProvingProgressEvent) => void;
 }): Promise<BrowserWalletSession> {
+  const targetChainId: 56 | 97 = opts?.chainId ?? 97;
+  const profile: ChainProfile =
+    targetChainId === 56 ? createBscMainnetProfile() : DEFAULT_TESTNET_PROFILE;
+
   const eth = (globalThis as unknown as { ethereum?: EIP1193Provider }).ethereum;
   if (!eth) {
-    throw new Error('No EIP-1193 browser wallet detected. Use the built-in Ephemeral Testnet Wallet or install MetaMask.');
+    throw new Error(
+      targetChainId === 56
+        ? 'No EIP-1193 browser wallet detected. Install MetaMask or Rabby to execute opt-in BSC Mainnet transactions, or continue in read-only mode.'
+        : 'No EIP-1193 browser wallet detected. Use the built-in Ephemeral Testnet Wallet or install MetaMask.',
+    );
   }
 
   const accounts = (await eth.request({ method: 'eth_requestAccounts' })) as string[];
@@ -111,10 +139,11 @@ export async function connectMetaMaskBrowserSession(opts?: {
     throw new Error('Wallet connection returned no account address.');
   }
 
+  const hexChainId = targetChainId === 56 ? '0x38' : '0x61';
   try {
     await eth.request({
       method: 'wallet_switchEthereumChain',
-      params: [{ chainId: '0x61' }],
+      params: [{ chainId: hexChainId }],
     });
   } catch (err) {
     const code = (err as { code?: number })?.code;
@@ -122,13 +151,21 @@ export async function connectMetaMaskBrowserSession(opts?: {
       await eth.request({
         method: 'wallet_addEthereumChain',
         params: [
-          {
-            chainId: '0x61',
-            chainName: 'BNB Smart Chain Testnet',
-            nativeCurrency: { name: 'tBNB', symbol: 'tBNB', decimals: 18 },
-            rpcUrls: [DEFAULT_TESTNET_PROFILE.rpcUrl],
-            blockExplorerUrls: ['https://testnet.bscscan.com'],
-          },
+          targetChainId === 56
+            ? {
+                chainId: '0x38',
+                chainName: 'BNB Smart Chain Mainnet',
+                nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+                rpcUrls: [profile.rpcUrl],
+                blockExplorerUrls: ['https://bscscan.com'],
+              }
+            : {
+                chainId: '0x61',
+                chainName: 'BNB Smart Chain Testnet',
+                nativeCurrency: { name: 'tBNB', symbol: 'tBNB', decimals: 18 },
+                rpcUrls: [profile.rpcUrl],
+                blockExplorerUrls: ['https://testnet.bscscan.com'],
+              },
         ],
       });
     } else {
@@ -139,13 +176,15 @@ export async function connectMetaMaskBrowserSession(opts?: {
   const signer = createEip1193WalletSigner({
     provider: eth,
     address,
-    chainId: DEFAULT_TESTNET_PROFILE.chainId,
+    chainId: targetChainId,
   });
   const artifacts = new VerifiedFetchCircuitArtifacts('/circuits');
   const prover = new BrowserWorkerProver({ onProgress: opts?.onProgress });
 
   return {
     kind: 'metamask',
+    chainId: targetChainId,
+    profile,
     address,
     signer,
     artifacts,
@@ -157,11 +196,15 @@ export async function connectMetaMaskBrowserSession(opts?: {
   };
 }
 
-/** Fetches the live approved LeanIMT deposit leaf list from Twofold ASP (`/association-set/leaves`). */
-export async function fetchLiveAspLeaves(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl): Promise<string[]> {
+/** Fetches the live approved LeanIMT deposit leaf list from ASP (`/association-set/leaves`). */
+export async function fetchLiveAspLeaves(
+  aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl,
+  chainId?: number,
+): Promise<string[]> {
   const base = aspUrl.replace(/\/$/, '');
+  const qs = chainId ? `?chainId=${chainId}` : '';
   try {
-    const res = await fetch(`${base}/association-set/leaves`, { cache: 'no-store' });
+    const res = await fetch(`${base}/association-set/leaves${qs}`, { cache: 'no-store' });
     if (!res.ok) return [];
     const json = (await res.json()) as { leaves?: Array<string | number> };
     return Array.isArray(json.leaves) ? json.leaves.map((l) => String(l)) : [];
@@ -170,7 +213,7 @@ export async function fetchLiveAspLeaves(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
   }
 }
 
-/** Fetches live ASP health, rules, batch countdown, leaves, and latest root from Twofold ASP. */
+/** Fetches live ASP health, rules, batch countdown, leaves, and latest root from Twofold Chain-97 ASP. */
 export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl): Promise<LiveAspStatus> {
   const base = aspUrl.replace(/\/$/, '');
   try {
@@ -212,11 +255,19 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
       published?: { leaves?: number; root?: string };
       leaves?: number;
       pendingDeposits?: number;
-      faucet?: { enabled: boolean; dripWei?: string };
+      faucet?: {
+        enabled: boolean;
+        dripWei?: string;
+        dailyMaxWei?: string;
+        remainingDailyWei?: string;
+      };
     };
     const rootJson: { root?: string | null; leafCount?: number; leaves?: number } = rootRes.ok
       ? ((await rootRes.json()) as { root?: string; leafCount?: number; leaves?: number })
-      : { root: health.published?.root ?? null, leafCount: health.published?.leaves ?? health.leaves ?? rules.approvedCount ?? 0 };
+      : {
+          root: health.published?.root ?? null,
+          leafCount: health.published?.leaves ?? health.leaves ?? rules.approvedCount ?? 0,
+        };
     const leavesJson: { leaves?: Array<string | number> } =
       leavesRes && leavesRes.ok
         ? ((await leavesRes.json()) as { leaves?: Array<string | number> })
@@ -238,6 +289,8 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
       batchLabel: typeof rules.batch?.label === 'string' ? rules.batch.label : null,
       faucetEnabled: Boolean(health.faucet?.enabled),
       faucetDripWei: health.faucet?.dripWei,
+      faucetDailyMaxWei: health.faucet?.dailyMaxWei,
+      faucetRemainingDailyWei: health.faucet?.remainingDailyWei,
     };
   } catch (err) {
     return {
@@ -256,11 +309,14 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
   }
 }
 
-/** Fetches live relayer fee details from Twofold Relayer (`/v1/details/evm/97`). */
-export async function fetchLiveRelayerStatus(relayerUrl = DEFAULT_TESTNET_PROFILE.relayerUrl): Promise<LiveRelayerStatus> {
+/** Fetches live relayer fee details (`/v1/details/evm/:chainId`) for Chain 97 or 0xbow Chain 56. */
+export async function fetchLiveRelayerStatus(
+  relayerUrl = DEFAULT_TESTNET_PROFILE.relayerUrl,
+  chainId: 56 | 97 = 97,
+): Promise<LiveRelayerStatus> {
   const base = relayerUrl.replace(/\/$/, '');
   try {
-    const res = await fetch(`${base}/v1/details/evm/97`, { cache: 'no-store' });
+    const res = await fetch(`${base}/v1/details/evm/${chainId}`, { cache: 'no-store' });
     if (!res.ok) {
       return {
         online: false,
@@ -271,15 +327,30 @@ export async function fetchLiveRelayerStatus(relayerUrl = DEFAULT_TESTNET_PROFIL
       };
     }
     const json = (await res.json()) as {
+      relayerAddress?: Address;
+      swapsSupported?: boolean;
+      contracts?: { relay?: Address; relaySwaps?: Address };
+      assets?: Array<{ address?: string; feeBPS?: string | number; fixedFeeAmount?: string }>;
       feeBPS?: number;
       feeBps?: number;
       flatFeeWei?: string;
       quoteExpirationMs?: number;
     };
+    const nativeAsset = json.assets?.find(
+      (a) => (a.address ?? '').toLowerCase() === '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    );
+    const parsedBps =
+      json.feeBPS ??
+      json.feeBps ??
+      (nativeAsset?.feeBPS !== undefined ? Number(nativeAsset.feeBPS) : 10);
     return {
       online: true,
-      feeBps: json.feeBPS ?? json.feeBps ?? null,
-      flatFeeWei: json.flatFeeWei ?? null,
+      relayerAddress: json.relayerAddress,
+      relayContract: json.contracts?.relay,
+      relaySwapsContract: json.contracts?.relaySwaps,
+      swapsSupported: Boolean(json.swapsSupported),
+      feeBps: Number.isFinite(parsedBps) ? parsedBps : 10,
+      flatFeeWei: json.flatFeeWei ?? nativeAsset?.fixedFeeAmount ?? '21000',
       quoteExpirationMs: json.quoteExpirationMs ?? 120_000,
     };
   } catch (err) {
@@ -306,7 +377,7 @@ export async function claimTestnetFaucet(
       body: JSON.stringify({ address: recipient }),
     });
     const body = (await res.json().catch(() => ({}))) as {
-      txHash?: Hex;
+      txHash?: Hash;
       amountWei?: string;
       remainingDailyWei?: string;
       remainingDailyBudgetWei?: string;
@@ -327,11 +398,53 @@ export async function claimTestnetFaucet(
   }
 }
 
-/** Reads public tBNB & mUSD balances on Chain 97 for the connected browser wallet. */
-export async function readChain97PublicBalances(address: Address): Promise<{
-  tBnb: string;
-  mUsd: string;
+/** Waits for an on-chain transaction receipt before reading updated public balances. */
+export async function waitForTxReceipt(txHash: Hash, chainId: 56 | 97 = 97): Promise<void> {
+  const rpcUrl = chainId === 56 ? createBscMainnetProfile().rpcUrl : DEFAULT_TESTNET_PROFILE.rpcUrl;
+  const client = createPublicClient({
+    chain: chainId === 56 ? bsc : bscTestnet,
+    transport: http(rpcUrl, { timeout: 20_000 }),
+  });
+  await client.waitForTransactionReceipt({ hash: txHash, timeout: 60_000 });
+}
+
+/**
+ * Explicit public gas/token balance check for a connected wallet (H4 disclosure: this calls
+ * standard `eth_getBalance` / `balanceOf` for the public EOA ONLY when explicitly invoked after
+ * faucet confirmation, MetaMask connect, or manual Refresh — never during shielded mirror reads).
+ */
+export async function readPublicWalletBalances(
+  address: Address,
+  chainId: 56 | 97 = 97,
+): Promise<{
+  native: string;
+  secondaryToken: string;
+  secondarySymbol: string;
 }> {
+  if (chainId === 56) {
+    const profile = createBscMainnetProfile();
+    const client = createPublicClient({
+      chain: bsc,
+      transport: http(profile.rpcUrl, { timeout: 10_000 }),
+    });
+    const [nativeBal, usdtBal] = await Promise.all([
+      client.getBalance({ address }),
+      client
+        .readContract({
+          address: BSC_MAINNET_PPUSDT_YIELD.underlying,
+          abi: ERC20_BALANCE_OF_ABI,
+          functionName: 'balanceOf',
+          args: [address],
+        })
+        .catch(() => 0n),
+    ]);
+    return {
+      native: Number(formatEther(nativeBal)).toFixed(4),
+      secondaryToken: Number(formatEther(usdtBal)).toFixed(4),
+      secondarySymbol: 'USDT',
+    };
+  }
+
   const client = createPublicClient({
     chain: bscTestnet,
     transport: http(DEFAULT_TESTNET_PROFILE.rpcUrl, { timeout: 10_000 }),
@@ -350,7 +463,17 @@ export async function readChain97PublicBalances(address: Address): Promise<{
       : Promise.resolve(0n),
   ]);
   return {
-    tBnb: Number(formatEther(nativeBal)).toFixed(4),
-    mUsd: Number(formatEther(mUsdBal)).toFixed(4),
+    native: Number(formatEther(nativeBal)).toFixed(4),
+    secondaryToken: Number(formatEther(mUsdBal)).toFixed(4),
+    secondarySymbol: 'mUSD',
   };
+}
+
+/** Backwards-compatible wrapper for Chain-97 balance reads. */
+export async function readChain97PublicBalances(address: Address): Promise<{
+  tBnb: string;
+  mUsd: string;
+}> {
+  const b = await readPublicWalletBalances(address, 97);
+  return { tBnb: b.native, mUsd: b.secondaryToken };
 }

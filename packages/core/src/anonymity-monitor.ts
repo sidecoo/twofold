@@ -24,6 +24,10 @@ export interface MirrorTransactEvent {
   readonly timestamp: bigint;
   readonly blockNumber: bigint;
   readonly caller?: string;
+  /** Number of output commitments in this Transacted event (optional; used for in-pool transfer diagnostics). */
+  readonly outputCommitmentsCount?: number;
+  /** Explicit override when the caller already knows whether this transact is an in-pool transfer. */
+  readonly isInPoolTransfer?: boolean;
 }
 
 export interface MirrorRagequitEvent {
@@ -44,6 +48,46 @@ export interface AnonymityMonitorInput {
   readonly fifoWindowSec?: number;
   /** Tolerance in bps for matching withdrawal gross amount to a unique deposit amount (default 50 bps = 0.5%). */
   readonly exactAmountToleranceBps?: number;
+  /**
+   * Relayer EOA addresses that submit in-pool transfers directly to `PoolVault.transact()`
+   * (collecting only a small relayer fee as `withdrawnValue > 0`, unlike withdrawals which route
+   * through `PrivacyPoolRelay` / `PPRouter` / `RelaySwaps`).
+   */
+  readonly relayerTransferCallers?: readonly string[];
+}
+
+/** Known Privacy Pools v2 Relayer EOAs on BSC Mainnet (56) and BSC Testnet (97). */
+export const DEFAULT_RELAYER_TRANSFER_CALLERS: readonly string[] = [
+  '0x9e2f1b234953f46c6091636290e9035618ea3c07', // 0xbow v2.fastrelay.xyz BSC Mainnet Relayer EOA
+  '0xf9feb8c612428a989bd67e4ed19beca3d01dd51c', // Twofold BSC Testnet (Chain 97) Relayer EOA
+];
+
+const NATIVE_ASSET_LOWER = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+/** Pure-fee upper bounds for direct PoolVault.transact() relayed in-pool transfers (0.002 BNB / 0.5 ERC-20). */
+const NATIVE_RELAY_FEE_CAP_WEI = 2_000_000_000_000_000n;
+const TOKEN_RELAY_FEE_CAP_WEI = 500_000_000_000_000_000n;
+
+/**
+ * Classifies whether a `PoolVault.Transacted` event is an in-pool private transfer rather than
+ * a public withdrawal/swap. In Privacy Pools v2:
+ *  - Self-relayed in-pool transfers emit `withdrawnValue === 0n`.
+ *  - Relayed in-pool transfers are called directly by the Relayer EOA on `PoolVault.transact()`
+ *    (not via `PrivacyPoolRelay` / `PPRouter` / `RelaySwaps`) with `withdrawnValue` equal solely
+ *    to the relayer's fee (e.g. ~0.000025–0.00005 BNB or ~0.02–0.035 ppUSDT).
+ */
+export function isInPoolTransferEvent(
+  t: MirrorTransactEvent,
+  relayerCallers: ReadonlySet<string>,
+): boolean {
+  if (t.isInPoolTransfer !== undefined) return t.isInPoolTransfer;
+  if (t.withdrawnValue === 0n) return true;
+  if (t.caller && relayerCallers.has(t.caller.toLowerCase())) {
+    const cap = t.asset.toLowerCase() === NATIVE_ASSET_LOWER ? NATIVE_RELAY_FEE_CAP_WEI : TOKEN_RELAY_FEE_CAP_WEI;
+    if (t.withdrawnValue <= cap) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface AssetAnonymityMetrics {
@@ -115,6 +159,9 @@ export function computeEffectiveAnonymitySet(input: AnonymityMonitorInput): Anon
   const singleWindow = BigInt(input.singleDepositWindowSec ?? 600);
   const fifoWindow = BigInt(input.fifoWindowSec ?? 600);
   const tolBps = BigInt(input.exactAmountToleranceBps ?? 50);
+  const relayerCallers = new Set(
+    (input.relayerTransferCallers ?? DEFAULT_RELAYER_TRANSFER_CALLERS).map((a) => a.toLowerCase()),
+  );
 
   // Group events by asset address (lowercased).
   const assets = new Set<string>();
@@ -127,19 +174,19 @@ export function computeEffectiveAnonymitySet(input: AnonymityMonitorInput): Anon
   let totalInPoolTransfers = 0;
   let totalCompromised = 0;
 
-  // Track single-relayer concentration across withdrawals (withdrawnValue > 0).
+  // Track single-relayer concentration across public withdrawals (excluding relayed in-pool transfers).
   const callerCounts = new Map<string, number>();
   let withdrawalsWithCaller = 0;
   for (const t of input.transacts) {
-    if (t.withdrawnValue > 0n) {
+    if (isInPoolTransferEvent(t, relayerCallers)) {
+      totalInPoolTransfers += 1;
+    } else {
       totalWithdrawals += 1;
       if (t.caller) {
         const c = t.caller.toLowerCase();
         callerCounts.set(c, (callerCounts.get(c) ?? 0) + 1);
         withdrawalsWithCaller += 1;
       }
-    } else {
-      totalInPoolTransfers += 1;
     }
   }
 
@@ -160,8 +207,8 @@ export function computeEffectiveAnonymitySet(input: AnonymityMonitorInput): Anon
       .slice()
       .sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : Number(a.blockNumber - b.blockNumber)));
     const txs = input.transacts.filter((t) => t.asset.toLowerCase() === asset);
-    const withdrawals = txs.filter((t) => t.withdrawnValue > 0n);
-    const transfers = txs.filter((t) => t.withdrawnValue === 0n);
+    const transfers = txs.filter((t) => isInPoolTransferEvent(t, relayerCallers));
+    const withdrawals = txs.filter((t) => !isInPoolTransferEvent(t, relayerCallers));
     const rqs = input.ragequits.filter((r) => r.asset.toLowerCase() === asset);
 
     const rqSet = new Set(rqs.map((r) => toBigIntKey(r.commitment)));
@@ -321,5 +368,104 @@ export function evaluateSpendPrivacyAdvisory(args: {
     targetKEffective,
     reasons,
     recommendation,
+  };
+}
+
+export interface RawPublicEventSnapshot {
+  readonly snapshotBlockNumber?: string | number | null;
+  readonly generatedAt?: string | null;
+  readonly deposits?: readonly {
+    readonly outputCommitment?: string | null;
+    readonly asset?: string | null;
+    readonly depositedValue?: string | null;
+    readonly blockTimestamp?: string | null;
+    readonly blockNumber?: string | null;
+  }[];
+  readonly transacts?: readonly {
+    readonly asset?: string | null;
+    readonly withdrawnValue?: string | null;
+    readonly blockTimestamp?: string | null;
+    readonly blockNumber?: string | null;
+    readonly caller?: string | null;
+    readonly outputCommitments?: readonly string[] | null;
+  }[];
+  readonly ragequits?: readonly {
+    readonly commitment?: string | null;
+    readonly asset?: string | null;
+    readonly withdrawnValue?: string | null;
+    readonly blockTimestamp?: string | null;
+    readonly blockNumber?: string | null;
+  }[];
+}
+
+function parseSnapshotSec(raw: string | null | undefined): bigint {
+  if (!raw) return 0n;
+  if (/^\d+$/.test(raw)) return BigInt(raw);
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? BigInt(Math.floor(ms / 1000)) : 0n;
+}
+
+function parseSnapshotBigInt(raw: string | number | null | undefined): bigint {
+  if (raw === null || raw === undefined || raw === '') return 0n;
+  try {
+    return BigInt(raw);
+  } catch {
+    return 0n;
+  }
+}
+
+/**
+ * Computes the complete Effective Anonymity Report directly from a bulk public ASP
+ * `EventSnapshot` payload (`GET /:chainId/public/event-snapshot/payload`) with zero targeted RPC calls.
+ */
+export function computeAnonymityReportFromSnapshot(
+  snapshot: RawPublicEventSnapshot,
+  opts?: Pick<
+    AnonymityMonitorInput,
+    'singleDepositWindowSec' | 'fifoWindowSec' | 'exactAmountToleranceBps' | 'relayerTransferCallers'
+  >,
+): AnonymityMonitorReport & { snapshotBlock: bigint; generatedAt: string | null } {
+  const deposits: MirrorDepositEvent[] = (snapshot.deposits ?? [])
+    .filter((d) => Boolean(d.outputCommitment && d.asset))
+    .map((d) => ({
+      commitment: parseSnapshotBigInt(d.outputCommitment),
+      asset: d.asset!,
+      value: parseSnapshotBigInt(d.depositedValue),
+      timestamp: parseSnapshotSec(d.blockTimestamp),
+      blockNumber: parseSnapshotBigInt(d.blockNumber),
+    }));
+
+  const transacts: MirrorTransactEvent[] = (snapshot.transacts ?? [])
+    .filter((t) => Boolean(t.asset))
+    .map((t) => ({
+      asset: t.asset!,
+      withdrawnValue: parseSnapshotBigInt(t.withdrawnValue),
+      timestamp: parseSnapshotSec(t.blockTimestamp),
+      blockNumber: parseSnapshotBigInt(t.blockNumber),
+      caller: t.caller ?? undefined,
+      outputCommitmentsCount: Array.isArray(t.outputCommitments) ? t.outputCommitments.length : undefined,
+    }));
+
+  const ragequits: MirrorRagequitEvent[] = (snapshot.ragequits ?? [])
+    .filter((r) => Boolean(r.commitment && r.asset))
+    .map((r) => ({
+      commitment: parseSnapshotBigInt(r.commitment),
+      asset: r.asset!,
+      value: parseSnapshotBigInt(r.withdrawnValue),
+      timestamp: parseSnapshotSec(r.blockTimestamp),
+      blockNumber: parseSnapshotBigInt(r.blockNumber),
+    }));
+
+  const report = computeEffectiveAnonymitySet({
+    deposits,
+    transacts,
+    ragequits,
+    ...opts,
+  });
+
+  return {
+    ...report,
+    snapshotBlock: parseSnapshotBigInt(snapshot.snapshotBlockNumber),
+    generatedAt: snapshot.generatedAt ?? null,
   };
 }

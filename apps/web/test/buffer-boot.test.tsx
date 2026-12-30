@@ -50,7 +50,7 @@ describe('P0 browser Buffer polyfill and RT-03 browser guard / UI honesty', () =
     act(() => {
       reactRoot!.render(<App />);
     });
-    expect(rootEl.textContent).toContain('Privacy Pools v2 Wallet — Private Payments, Swaps & Yield');
+    expect(rootEl.textContent).toContain('Private payments on BNB Chain. Prove only what you choose.');
 
     // Exercise SDK + EIP-712 + EgressPolicy crypto paths with browser Buffer polyfill active.
     const signed = await createDemoSignedPaymentRequest({

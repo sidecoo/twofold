@@ -15,23 +15,29 @@ import {
   type GuardViolation,
   type PlantedProbeResult,
 } from './lib/core-bridge.ts';
+import type { LiveSessionFactory } from './lib/live-session.ts';
 import { installFormValidationA11y } from './lib/form-a11y.ts';
-import { BROWSER_VERIFY, LIVE_TWO_CONTEXTS, MAINNET_AUDIT } from './data/captures.ts';
+import { BROWSER_VERIFY, LIVE_TWO_CONTEXTS, MAINNET_ANONYMITY_SNAPSHOT, MAINNET_AUDIT } from './data/captures.ts';
 
 function initialSectionFromLocation(): PrimarySection {
   if (typeof window !== 'undefined') {
     if (window.location.hash.startsWith('#receipt=') || window.location.pathname.endsWith('/verify')) {
-      return 'receipt-auditor';
+      return 'verify';
     }
   }
-  return 'privacy-pools';
+  return 'pay';
 }
 
-export function App() {
+export interface AppProps {
+  sessionFactory?: LiveSessionFactory;
+}
+
+export function App({ sessionFactory }: AppProps = {}) {
   const [mode, setMode] = useState<OperatingMode>('bsc-testnet-live');
   const [section, setSection] = useState<PrimarySection>(initialSectionFromLocation);
   const [activeRole, setActiveRole] = useState<ContextRole>('deposit');
   const [guardViolations, setGuardViolations] = useState<GuardViolation[]>([]);
+  const [liveRequests, setLiveRequests] = useState(0);
   const [exportedReceipt, setExportedReceipt] = useState<PaymentReceiptV1 | null>(null);
   const [probeResults, setProbeResults] = useState<PlantedProbeResult[] | null>(null);
   const guardArmedRef = useRef(false);
@@ -54,7 +60,7 @@ export function App() {
 
   useEffect(() => {
     if (!guardArmedRef.current) return;
-    setBrowserGuardTestnetAllowlist(mode === 'bsc-testnet-live');
+    setBrowserGuardTestnetAllowlist(mode !== 'fork-evidence');
   }, [mode]);
 
   const handleSwitchContext = (next: 'deposit' | 'spend') => {
@@ -63,18 +69,19 @@ export function App() {
 
   const handleExportReceipt = (receipt: PaymentReceiptV1) => {
     setExportedReceipt(receipt);
-    setSection('receipt-auditor');
+    setSection('verify');
   };
 
   const activeContextBanner = useMemo(() => {
-    if (mode === 'mainnet-readonly') {
+    if (mode === 'bsc-mainnet-live') {
       return {
-        role: 'readonly' as const,
-        clientId: 'twofold-readonly-chain56',
-        gateway: 'dynamic-nym-gateway:9001',
-        exitIp: '94.16.119.148 (nym-node 2683)',
+        role: activeRole,
+        clientId: 'twofold-mainnet-chain56',
+        gateway: 'optional-cli-nym:9001',
+        exitIp: '185.175.58.218 / 89.36.161.171 (CLI Nym verified)',
         rpcUrl: BSC_MAINNET_READONLY_PROFILE.rpcUrl,
         guardViolations: guardViolations.length,
+        liveRequests,
       };
     }
     if (activeRole === 'deposit') {
@@ -85,6 +92,7 @@ export function App() {
         exitIp: LIVE_TWO_CONTEXTS.a.exitIp,
         rpcUrl: DEFAULT_TESTNET_PROFILE.rpcUrl,
         guardViolations: guardViolations.length,
+        liveRequests,
       };
     }
     return {
@@ -94,8 +102,9 @@ export function App() {
       exitIp: LIVE_TWO_CONTEXTS.b.exitIp,
       rpcUrl: DEFAULT_TESTNET_PROFILE.fallbackRpcUrls?.[0] ?? DEFAULT_TESTNET_PROFILE.rpcUrl,
       guardViolations: guardViolations.length,
+      liveRequests,
     };
-  }, [mode, activeRole, guardViolations.length]);
+  }, [mode, activeRole, guardViolations.length, liveRequests]);
 
   return (
     <div className="app-shell">
@@ -103,9 +112,7 @@ export function App() {
         mode={mode}
         onModeChange={(nextMode) => {
           setMode(nextMode);
-          if (nextMode === 'mainnet-readonly') {
-            setActiveRole('readonly');
-          } else if (activeRole === 'readonly') {
+          if (activeRole === 'readonly') {
             setActiveRole('deposit');
           }
         }}
@@ -118,54 +125,64 @@ export function App() {
         {mode === 'bsc-testnet-live' && (
           <div className="mode-banner mode-banner--testnet" role="note">
             <span>
-              <strong>BSC Testnet Live (Chain 97):</strong> Instant in-browser ephemeral wallet + 1-click free tBNB faucet connected to live Privacy Pools v2 contracts, ASP, and Relayer.
+              <strong>BSC Testnet Live (Chain 97):</strong> Instant zero-MetaMask ephemeral wallet + 0.005 tBNB faucet connected to live Privacy Pools v2 contracts, ASP (2-min batches), and Relayer via allowlisted HTTPS.
             </span>
             <button
               type="button"
               className="badge badge--mainnet badge-link"
-              onClick={() => setSection('visibility-evidence')}
+              onClick={() => setSection('audit-evidence')}
             >
-              Verified BSC Mainnet Receipts ↗
+              8 Verified BSC Mainnet Txs ↗
             </button>
           </div>
         )}
-        {mode === 'mainnet-readonly' && (
+        {mode === 'bsc-mainnet-live' && (
           <div className="mode-banner mode-banner--mainnet" role="note">
             <span>
-              <strong>BNB Mainnet Read-Only (0xbow Chain 56):</strong> Observing live pool{' '}
-              <code>0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed</code> ({MAINNET_AUDIT.deposits} / {MAINNET_AUDIT.withdrawals} / {MAINNET_AUDIT.ragequits} deposits/withdrawals/ragequits, {MAINNET_AUDIT.relayerSignerSharePct.toFixed(1)}% relayer share). Zero keys loaded in browser.
+              <strong>BSC Mainnet (0xbow Live · Chain 56):</strong> Official pool{' '}
+              <code>0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed</code> ({MAINNET_ANONYMITY_SNAPSHOT.overallKNominal} deposits · {MAINNET_ANONYMITY_SNAPSHOT.inPoolTransfers} in-pool transfers · {MAINNET_ANONYMITY_SNAPSHOT.totalWithdrawals} withdrawals · {MAINNET_AUDIT.relayerSignerSharePct.toFixed(1)}% relayer share). Read-only until you opt-in with MetaMask (&le; 0.05 BNB recommended).
             </span>
-            <span className="badge badge--mainnet">Read-Only · 0 Browser Funds</span>
+            <span className="badge badge--mainnet">Opt-In MetaMask · 0 Shielded RPC Leaks</span>
           </div>
         )}
         {mode === 'fork-evidence' && (
           <div className="mode-banner mode-banner--fork" role="note">
             <span>
-              <strong>Recorded Evidence (Zero-Network Mode):</strong> Offline inspection of verified Privacy Pools v2 captures (17 fork txs + live Chain-97 &amp; BSC Mainnet receipts, 14 Groth16 proofs, 0 targeted RPC leaks).
+              <strong>Recorded Evidence (Zero-Network Mode):</strong> Offline inspection of verified Privacy Pools v2 captures (17 fork txs + live Chain-97 &amp; BSC Mainnet receipts, 14 Groth16 proofs, 0 targeted RPC reads).
             </span>
-            <span className="badge badge--spend">Offline Evidence</span>
+            <button
+              type="button"
+              className="badge badge--deposit badge-link"
+              onClick={() => setMode('bsc-testnet-live')}
+            >
+              Return to Live Wallet
+            </button>
           </div>
         )}
 
-        {section === 'privacy-pools' && (
+        {(section === 'pay' || section === 'swap-earn') && (
           <PrivacyPoolsPanel
             mode={mode}
+            activeSection={section}
             activeRole={activeRole}
             onSwitchContext={handleSwitchContext}
             onExportReceipt={handleExportReceipt}
-            onOpenVerify={() => setSection('receipt-auditor')}
-            onOpenMainnetWatch={() => setSection('visibility-evidence')}
+            onOpenVerify={() => setSection('verify')}
+            onOpenAuditEvidence={() => setSection('audit-evidence')}
+            onSelectMode={setMode}
+            onLiveRequestsChange={setLiveRequests}
+            sessionFactory={sessionFactory}
           />
         )}
 
-        {section === 'receipt-auditor' && (
+        {section === 'verify' && (
           <ReceiptAuditorPanel
             initialReceipt={exportedReceipt}
-            liveTestnetMode={mode === 'bsc-testnet-live'}
+            liveMode={mode !== 'fork-evidence'}
           />
         )}
 
-        {section === 'visibility-evidence' && (
+        {section === 'audit-evidence' && (
           <>
             <MainnetWatchPanel />
             <section className="panel" aria-labelledby="egress-probe-heading">
@@ -214,7 +231,7 @@ export function App() {
       <footer className="app-footer">
         <div className="app-footer-inner">
           <span>
-            Twofold · Privacy Pools v2 Wallet for BNB Smart Chain (Private Payments, Swaps &amp; Yield) ·{' '}
+            Twofold · Privacy Pools v2 Wallet for BNB Smart Chain ·{' '}
             <a
               href="https://github.com/sidecoo/twofold"
               target="_blank"
@@ -223,9 +240,18 @@ export function App() {
               github.com/sidecoo/twofold
             </a>
           </span>
-          <span className="mono">
-            0 Targeted RPC Leaks · SHA-256 Pinned Circuits · Zero External CDNs
-          </span>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => setMode(mode === 'fork-evidence' ? 'bsc-testnet-live' : 'fork-evidence')}
+            >
+              {mode === 'fork-evidence' ? 'Exit Recorded Evidence' : 'Inspect Recorded Evidence (Offline)'}
+            </button>
+            <span className="mono">
+              0 Targeted Shielded-Pool RPC Leaks · SHA-256 Pinned Circuits · Zero External CDNs
+            </span>
+          </div>
         </div>
       </footer>
     </div>

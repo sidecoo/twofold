@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://validator.nymtech.net https://twofold-asp.sidecoo.com https://twofold-relay.sidecoo.com https://bsc-testnet-rpc.publicnode.com https://97.rpc.thirdweb.com wss://*:9001;
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://validator.nymtech.net https://twofold-asp.sidecoo.com https://twofold-relay.sidecoo.com https://bsc-testnet-rpc.publicnode.com https://97.rpc.thirdweb.com https://bsc-rpc.publicnode.com https://api-v2.0xbow.io https://v2.fastrelay.xyz wss://*:9001;
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   X-DNS-Prefetch-Control: off

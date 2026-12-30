@@ -47,6 +47,9 @@ describe('Zero-external-asset, CSP, evidence.json, and ROUTING-REPORT audit', ()
     expect(html).toContain('wss://*:9001');
     expect(html).toContain('https://twofold-asp.sidecoo.com');
     expect(html).toContain('https://twofold-relay.sidecoo.com');
+    expect(html).toContain('https://bsc-rpc.publicnode.com');
+    expect(html).toContain('https://api-v2.0xbow.io');
+    expect(html).toContain('https://v2.fastrelay.xyz');
     expect(html).not.toContain('boowenchen');
     expect(html).toContain('<meta name="color-scheme" content="dark" />');
     expect(html).toContain('<meta name="referrer" content="no-referrer" />');
@@ -59,6 +62,8 @@ describe('Zero-external-asset, CSP, evidence.json, and ROUTING-REPORT audit', ()
     expect(headers).toContain('X-Frame-Options: DENY');
     expect(headers).toContain('X-DNS-Prefetch-Control: off');
     expect(headers).toContain('wss://*:9001');
+    expect(headers).toContain('https://api-v2.0xbow.io');
+    expect(headers).toContain('https://v2.fastrelay.xyz');
     expect(headers).toContain('Referrer-Policy: no-referrer');
     expect(headers).toContain('Permissions-Policy:');
   });

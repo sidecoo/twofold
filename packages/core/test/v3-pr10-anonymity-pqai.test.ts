@@ -12,7 +12,9 @@ import {
   WRONG_EPHEMERAL_PUBKEY,
   checkMainnetPqaiProxies,
   checkPr10RelayCall,
+  checkLabelReuseForRecipient,
   computeAnnouncementHash,
+  computeAnonymityReportFromSnapshot,
   computeEffectiveAnonymitySet,
   decodePayoutData,
   encodeBoundPayoutData,
@@ -22,6 +24,7 @@ import {
   hexByteLength,
   parseEip1967Implementation,
   planBatchWithdrawal,
+  selectNotesForSpend,
   simulateIntL06aAttack,
   type BoundAnnouncement,
   type PayoutRouting,
@@ -223,6 +226,64 @@ describe('Zero-Extra-RPC Effective Anonymity Monitor (Tutela / arXiv:2510.09433)
     });
     expect(lowRisk.riskLevel).toBe('low');
     expect(lowRisk.projectedKEffective).toBe(20);
+  });
+
+  it('classifies relayed in-pool transfers (Relayer EOA direct PoolVault.transact with small relay fee > 0) separately from withdrawals', () => {
+    const bnb = NATIVE_ASSET_ADDRESS;
+    const ppUsdt = '0x6C17bE9c864254CA4b2d36223f31AdE94B4d64c2';
+    const relayerEoa = '0x9e2f1B234953F46c6091636290E9035618EA3C07';
+    const relayContract = '0x01a8Fa4dbb60187aD8d3c3d08E7Fb8C14198A461';
+
+    const report = computeAnonymityReportFromSnapshot({
+      snapshotBlockNumber: '142320022',
+      generatedAt: '2026-12-30T06:00:00Z',
+      deposits: [
+        { outputCommitment: '101', asset: bnb, depositedValue: '20000000000000000', blockTimestamp: '1798000000', blockNumber: '142300000' },
+        { outputCommitment: '102', asset: ppUsdt, depositedValue: '10000000000000000000', blockTimestamp: '1798000060', blockNumber: '142300020' },
+      ],
+      transacts: [
+        // Relayed BNB in-pool transfer: caller is Relayer EOA, withdrawnValue is pure fee (0.000025 BNB)
+        { asset: bnb, withdrawnValue: '25000000021000', blockTimestamp: '1798000500', blockNumber: '142300100', caller: relayerEoa, outputCommitments: ['201', '202'] },
+        // Relayed ppUSDT in-pool transfer: caller is Relayer EOA, withdrawnValue is pure fee (0.0323 ppUSDT)
+        { asset: ppUsdt, withdrawnValue: '32275327706801168', blockTimestamp: '1798000600', blockNumber: '142300120', caller: relayerEoa, outputCommitments: ['203', '204'] },
+        // Real BNB withdrawal via PrivacyPoolRelay contract
+        { asset: bnb, withdrawnValue: '19880000000000000', blockTimestamp: '1798001200', blockNumber: '142300200', caller: relayContract, outputCommitments: ['205'] },
+      ],
+      ragequits: [],
+    });
+
+    expect(report.targetedRpcCalls).toBe(0);
+    expect(report.snapshotBlock).toBe(142320022n);
+    expect(report.totalInPoolTransfers).toBe(2);
+    expect(report.totalWithdrawals).toBe(1);
+    const bnbRow = report.byAsset.find((a) => a.symbol === 'BNB')!;
+    const ppRow = report.byAsset.find((a) => a.symbol === 'ppUSDT')!;
+    expect(bnbRow.inPoolTransfers).toBe(1);
+    expect(bnbRow.withdrawals).toBe(1);
+    expect(ppRow.inPoolTransfers).toBe(1);
+    expect(ppRow.withdrawals).toBe(0);
+  });
+
+  it('avoids reusing a deposit label across distinct recipients when a fresh label is available (Guard #4)', () => {
+    const labelA = `0x${'11'.repeat(32)}` as Hex;
+    const labelB = `0x${'22'.repeat(32)}` as Hex;
+    const notes = [
+      { commitment: `0x${'01'.repeat(32)}` as Hex, label: labelA, value: '10000000000000000', tokenId: NATIVE_ASSET_ADDRESS as Address, status: NoteStatus.ACTIVE } as unknown as Note,
+      { commitment: `0x${'02'.repeat(32)}` as Hex, label: labelB, value: '15000000000000000', tokenId: NATIVE_ASSET_ADDRESS as Address, status: NoteStatus.ACTIVE } as unknown as Note,
+    ];
+    const chosen = selectNotesForSpend(notes, NATIVE_ASSET_ADDRESS as Address, 10_000_000_000_000_000n, {
+      avoidLabels: new Set([labelA]),
+    });
+    expect(chosen).toHaveLength(1);
+    expect(String(chosen[0]!.label).toLowerCase()).toBe(labelB);
+
+    const usedMap = new Map<string, Set<string>>([['0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', new Set([labelA])]]);
+    const warn = checkLabelReuseForRecipient([notes[0]!], '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', usedMap);
+    expect(warn.reusedLabels).toEqual([labelA]);
+    expect(warn.warning).toContain('Label reuse guard');
+    const clean = checkLabelReuseForRecipient([notes[1]!], '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', usedMap);
+    expect(clean.reusedLabels).toEqual([]);
+    expect(clean.warning).toBeUndefined();
   });
 });
 

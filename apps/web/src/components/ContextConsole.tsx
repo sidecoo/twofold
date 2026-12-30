@@ -143,7 +143,7 @@ export function ContextConsole({
             <button
               type="button"
               className="btn btn--deposit"
-              disabled={mode === 'mainnet-readonly' || activeRole === 'deposit'}
+              disabled={mode === 'bsc-mainnet-live' || activeRole === 'deposit'}
               onClick={() => onSwitchContext('deposit')}
             >
               Switch to Deposit Context
@@ -151,7 +151,7 @@ export function ContextConsole({
             <button
               type="button"
               className="btn btn--spend"
-              disabled={mode === 'mainnet-readonly' || activeRole === 'spend'}
+              disabled={mode === 'bsc-mainnet-live' || activeRole === 'spend'}
               onClick={() => onSwitchContext('spend')}
             >
               Switch to Spend Context
@@ -164,11 +164,11 @@ export function ContextConsole({
 
         <div className="grid-2">
           <article
-            className={`ctx-card ctx-card--deposit ${activeRole === 'deposit' && mode !== 'mainnet-readonly' ? 'ctx-card--active' : ''}`}
+            className={`ctx-card ctx-card--deposit ${activeRole === 'deposit' && mode !== 'bsc-mainnet-live' ? 'ctx-card--active' : ''}`}
           >
             <div className="btn-row">
               <span className="badge badge--deposit">◆ Deposit Context</span>
-              {activeRole === 'deposit' && mode !== 'mainnet-readonly' && (
+              {activeRole === 'deposit' && mode !== 'bsc-mainnet-live' && (
                 <span className="badge badge--neutral">Preview Profile</span>
               )}
             </div>
@@ -191,11 +191,11 @@ export function ContextConsole({
           </article>
 
           <article
-            className={`ctx-card ctx-card--spend ${activeRole === 'spend' && mode !== 'mainnet-readonly' ? 'ctx-card--active' : ''}`}
+            className={`ctx-card ctx-card--spend ${activeRole === 'spend' && mode !== 'bsc-mainnet-live' ? 'ctx-card--active' : ''}`}
           >
             <div className="btn-row">
               <span className="badge badge--spend">▲ Spend Context</span>
-              {activeRole === 'spend' && mode !== 'mainnet-readonly' && (
+              {activeRole === 'spend' && mode !== 'bsc-mainnet-live' && (
                 <span className="badge badge--neutral">Preview Profile</span>
               )}
             </div>
@@ -245,7 +245,7 @@ export function ContextConsole({
       </section>
 
       {/* Live BSC Testnet (Chain 97) Deployment & Smoke Test Ledger */}
-      {mode !== 'mainnet-readonly' && (
+      {mode !== 'bsc-mainnet-live' && (
         <section className="panel" aria-labelledby="live-chain97-heading">
           <div className="panel-header">
             <div>
@@ -529,7 +529,7 @@ export function ContextConsole({
         </section>
       )}
 
-      {mode === 'mainnet-readonly' && (
+      {mode === 'bsc-mainnet-live' && (
         <section className="panel" aria-labelledby="mainnet-ro-heading">
           <div className="panel-header">
             <div>

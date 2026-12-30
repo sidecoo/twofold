@@ -1,13 +1,54 @@
 import { useMemo, useState } from 'react';
 import {
+  BSC_MAINNET_READONLY_PROFILE,
   ETHBEAT_COMPARISON_ROWS,
+  computeAnonymityReportFromSnapshot,
   evaluateSpendPrivacyAdvisory,
   getBaselinePqaiWatchReport,
+  type AnonymityMonitorReport,
+  type RawPublicEventSnapshot,
 } from '../lib/core-bridge.ts';
 import { MAINNET_ANONYMITY_SNAPSHOT, MAINNET_AUDIT, MAINNET_LIVE_PROOF, MAINNET_YIELD_STEALTH_PROOF } from '../data/captures.ts';
 
+interface DisplaySnapshot {
+  readonly snapshotBlock: string;
+  readonly measuredAt: string;
+  readonly liveRefreshed: boolean;
+  readonly overallKNominal: number;
+  readonly overallKEffective: number;
+  readonly overallEntropyNominalBits: number;
+  readonly overallEntropyEffectiveBits: number;
+  readonly overallErosionPct: number;
+  readonly totalWithdrawals: number;
+  readonly inPoolTransfers: number;
+  readonly totalRagequits: number;
+  readonly byAsset: ReadonlyArray<{
+    readonly symbol: string;
+    readonly kNominal: number;
+    readonly kEffective: number;
+    readonly entropyNominalBits: number;
+    readonly entropyEffectiveBits: number;
+    readonly withdrawals: number;
+    readonly inPoolTransfers: number;
+    readonly heuristics: {
+      readonly singleDepositBatches: number;
+      readonly fifoShortWindowMatches: number;
+      readonly exactAmountMatches: number;
+      readonly ragequitExits: number;
+    };
+  }>;
+}
+
+const INITIAL_SNAPSHOT: DisplaySnapshot = {
+  ...MAINNET_ANONYMITY_SNAPSHOT,
+  liveRefreshed: false,
+};
+
 export function MainnetWatchPanel() {
   const pqaiReport = useMemo(() => getBaselinePqaiWatchReport(), []);
+  const [snapshot, setSnapshot] = useState<DisplaySnapshot>(INITIAL_SNAPSHOT);
+  const [refreshBusy, setRefreshBusy] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   // Interactive Pre-Spend k_eff Advisory Calculator (zero network calls)
   const [selectedSymbol, setSelectedSymbol] = useState<'BNB' | 'ppUSDT'>('BNB');
@@ -16,10 +57,17 @@ export function MainnetWatchPanel() {
   const [standardBucket, setStandardBucket] = useState<boolean>(false);
 
   const selectedPool = useMemo(
-    () =>
-      MAINNET_ANONYMITY_SNAPSHOT.byAsset.find((a) => a.symbol === selectedSymbol) ??
-      MAINNET_ANONYMITY_SNAPSHOT.byAsset[0]!,
-    [selectedSymbol],
+    () => snapshot.byAsset.find((a) => a.symbol === selectedSymbol) ?? snapshot.byAsset[0]!,
+    [snapshot.byAsset, selectedSymbol],
+  );
+
+  const bnbPool = useMemo(
+    () => snapshot.byAsset.find((a) => a.symbol === 'BNB') ?? snapshot.byAsset[0]!,
+    [snapshot.byAsset],
+  );
+  const ppUsdtPool = useMemo(
+    () => snapshot.byAsset.find((a) => a.symbol === 'ppUSDT') ?? snapshot.byAsset[1] ?? snapshot.byAsset[0]!,
+    [snapshot.byAsset],
   );
 
   const advisory = useMemo(
@@ -33,28 +81,59 @@ export function MainnetWatchPanel() {
     [selectedPool.kEffective, holdMinutes, withdrawPct, standardBucket],
   );
 
+  const handleRefreshLiveSnapshot = async () => {
+    setRefreshBusy(true);
+    setRefreshError(null);
+    try {
+      const res = await fetch(
+        `${BSC_MAINNET_READONLY_PROFILE.aspUrl.replace(/\/$/, '')}/56/public/event-snapshot/payload`,
+        { cache: 'no-store' },
+      );
+      if (!res.ok) throw new Error(`0xbow ASP snapshot HTTP ${res.status}`);
+      const raw = (await res.json()) as RawPublicEventSnapshot;
+      const report: AnonymityMonitorReport & { snapshotBlock: bigint; generatedAt: string | null } =
+        computeAnonymityReportFromSnapshot(raw);
+      setSnapshot({
+        snapshotBlock: report.snapshotBlock.toLocaleString('en-US'),
+        measuredAt: report.generatedAt ?? new Date().toISOString(),
+        liveRefreshed: true,
+        overallKNominal: report.overallKNominal,
+        overallKEffective: report.overallKEffective,
+        overallEntropyNominalBits: report.overallEntropyNominalBits,
+        overallEntropyEffectiveBits: report.overallEntropyEffectiveBits,
+        overallErosionPct: report.overallErosionPct,
+        totalWithdrawals: report.totalWithdrawals,
+        inPoolTransfers: report.totalInPoolTransfers,
+        totalRagequits: report.totalRagequits,
+        byAsset: report.byAsset,
+      });
+    } catch (err) {
+      setRefreshError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRefreshBusy(false);
+    }
+  };
+
   return (
     <div className="tabpanel-inner">
-      {/* Card 0: Live BSC Mainnet (Chain 56) 0xbow Nym + 0-Targeted-RPC Proof */}
+      {/* Card 0: Live BSC Mainnet (Chain 56) 0xbow Nym + 0-Targeted-RPC Proofs */}
       <section className="panel" aria-labelledby="mainnet-live-proof-heading">
         <div className="panel-header">
           <div>
             <h2 id="mainnet-live-proof-heading" className="panel-title">
-              Live BSC Mainnet (Chain 56) 0xbow Proof — Dual Nym Mixnet Exits &amp; 0 Targeted RPC Leaks
+              Live BSC Mainnet (Chain 56) 0xbow Proofs — BNB, ppUSDT Aave v3 Yield &amp; Atomic ERC-5564 Stealth
             </h2>
             <p className="panel-subtitle">
-              Real end-to-end 0xbow Privacy Pools v2 shielded deposit ({MAINNET_LIVE_PROOF.depositAmountBnb}) + ASP approval (leaf{' '}
-              <code>#{MAINNET_LIVE_PROOF.aspLeafIndex}</code>) + relayed withdrawal ({MAINNET_LIVE_PROOF.withdrawAmountBnb}) executed on BNB Smart Chain Mainnet via Twofold&apos;s root-verified Local Chain Mirror &amp; distinct Nym exits (total round-trip cost{' '}
-              <strong>{MAINNET_LIVE_PROOF.roundTripNetCostUsd}</strong>).
+              Real 0xbow Privacy Pools v2 mainnet rounds executed via Twofold&apos;s root-verified Local Chain Mirror (<strong>0 targeted shielded-pool RPC leaks</strong>): Round 1 BNB deposit + relayed withdraw over dual Nym exits (net <strong>{MAINNET_LIVE_PROOF.roundTripNetCostUsd}</strong>); Round 2 <code>ppUSDT</code> Aave v3 yield deposit + relayed unwrap + atomic ERC-5564 stealth withdrawal &amp; redemption (net <strong>{MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}</strong>).
             </p>
           </div>
-          <span className="badge badge--deposit">BSC Mainnet Live · 0 Targeted RPC</span>
+          <span className="badge badge--deposit">BSC Mainnet Live · 8 Verified Txs</span>
         </div>
 
         <div className="grid-2">
           <div className="ctx-card ctx-card--deposit">
             <div className="btn-row">
-              <span className="badge badge--deposit">Deposit Context · Nym Exit {MAINNET_LIVE_PROOF.depositExitIp}</span>
+              <span className="badge badge--deposit">Round 1 Deposit · Nym Exit {MAINNET_LIVE_PROOF.depositExitIp}</span>
               <span className="badge badge--neutral">{MAINNET_LIVE_PROOF.depositRelayerHits} Relayer Calls</span>
             </div>
             <dl className="kv-list mt-sm">
@@ -77,7 +156,7 @@ export function MainnetWatchPanel() {
 
           <div className="ctx-card ctx-card--spend">
             <div className="btn-row">
-              <span className="badge badge--spend">Spend Context · Nym Exit {MAINNET_LIVE_PROOF.spendExitIp}</span>
+              <span className="badge badge--spend">Round 1 Spend · Nym Exit {MAINNET_LIVE_PROOF.spendExitIp}</span>
               <span className="badge badge--deposit">Distinct Exit Verified</span>
             </div>
             <dl className="kv-list mt-sm">
@@ -91,23 +170,23 @@ export function MainnetWatchPanel() {
                   {MAINNET_LIVE_PROOF.withdrawTxHash} ↗
                 </a>
               </dd>
-              <dt>Relayer Signer / Fee / Block</dt>
+              <dt>Relayer / Fee / Net Cost</dt>
               <dd className="mono">
-                {MAINNET_LIVE_PROOF.withdrawRelayerSender} · fee {MAINNET_LIVE_PROOF.withdrawRelayerFeeBnb} · blk {MAINNET_LIVE_PROOF.withdrawBlock.toLocaleString()}
+                {MAINNET_LIVE_PROOF.withdrawRelayerSender.slice(0, 14)}… · fee {MAINNET_LIVE_PROOF.withdrawRelayerFeeBnb} · net {MAINNET_LIVE_PROOF.roundTripNetCostUsd}
               </dd>
             </dl>
           </div>
         </div>
 
-        <div className="split-grid mt-sm">
+        <div className="grid-2 mt-sm">
           <div className="ctx-card ctx-card--deposit">
             <div className="btn-row">
-              <span className="badge badge--deposit">BSC Mainnet Aave v3 Yield · ppUSDT</span>
+              <span className="badge badge--deposit">Round 2 · BSC Mainnet Aave v3 Yield (ppUSDT)</span>
               <span className="badge badge--neutral">0 Targeted Allowance/Quote RPC</span>
             </div>
             <dl className="kv-list mt-sm">
               <dt>
-                0xbow Mainnet Yield Deposit ({MAINNET_YIELD_STEALTH_PROOF.yieldDepositInputUsdt} →{' '}
+                Yield Deposit ({MAINNET_YIELD_STEALTH_PROOF.yieldDepositInputUsdt} →{' '}
                 {MAINNET_YIELD_STEALTH_PROOF.yieldDepositShares})
               </dt>
               <dd className="mono">
@@ -120,7 +199,7 @@ export function MainnetWatchPanel() {
                 </a>
               </dd>
               <dt>
-                0xbow Mainnet Relayed Yield Withdraw ({MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawShares} →{' '}
+                Relayed Yield Withdraw ({MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawShares} →{' '}
                 {MAINNET_YIELD_STEALTH_PROOF.yieldWithdrawUsdtOut})
               </dt>
               <dd className="mono">
@@ -143,12 +222,12 @@ export function MainnetWatchPanel() {
 
           <div className="ctx-card ctx-card--spend">
             <div className="btn-row">
-              <span className="badge badge--spend">BSC Mainnet Atomic ERC-5564 Stealth</span>
+              <span className="badge badge--spend">Round 2 · Official Mainnet Relayer ERC-5564 Stealth</span>
               <span className="badge badge--deposit">Stealth Key Recovered</span>
             </div>
             <dl className="kv-list mt-sm">
               <dt>
-                0xbow Mainnet Stealth Withdraw ({MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawAmount} · scheme{' '}
+                Stealth Withdraw ({MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawAmount} · scheme{' '}
                 {MAINNET_YIELD_STEALTH_PROOF.stealthSchemeId})
               </dt>
               <dd className="mono">
@@ -160,7 +239,7 @@ export function MainnetWatchPanel() {
                   {MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash} ↗
                 </a>
               </dd>
-              <dt>One-Time Stealth Address / Redeem Proof</dt>
+              <dt>One-Time Stealth / Redeem Proof</dt>
               <dd className="mono">
                 {MAINNET_YIELD_STEALTH_PROOF.stealthAddress} · redeem{' '}
                 <a
@@ -170,7 +249,7 @@ export function MainnetWatchPanel() {
                 >
                   {MAINNET_YIELD_STEALTH_PROOF.stealthRedeemTxHash.slice(0, 14)}… ↗
                 </a>{' '}
-                · net {MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}
+                · Round 2 net {MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd} (128B official relayer; 160B PR #10 live on Chain 97)
               </dd>
             </dl>
           </div>
@@ -185,33 +264,51 @@ export function MainnetWatchPanel() {
               Zero-Extra-RPC BSC Mainnet Effective Anonymity Monitor (k<sub>nom</sub> vs k<sub>eff</sub>)
             </h2>
             <p className="panel-subtitle">
-              Computed locally from mirrored 0xbow BSC Mainnet bulk events (snapshot block{' '}
-              <code className="mono">{MAINNET_ANONYMITY_SNAPSHOT.snapshotBlock}</code>,{' '}
-              <strong>0 targeted RPC calls</strong>) applying Tutela (<code>arXiv:2201.06811</code>), Béres et al. (<code>arXiv:2005.14051</code>), and Cristodaro et al. (<code>arXiv:2510.09433</code>) heuristics.
+              Computed locally from 0xbow&apos;s bulk public <code>EventSnapshot</code> (
+              {snapshot.liveRefreshed ? 'live browser refresh' : 'recorded baseline'} at block{' '}
+              <code className="mono">{snapshot.snapshotBlock}</code> · <span className="mono">{snapshot.measuredAt}</span>,{' '}
+              <strong>0 targeted RPC calls</strong>). Correctly classifies Relayer-submitted direct <code>PoolVault.transact()</code> in-pool transfers separately from withdrawals.
             </p>
           </div>
-          <span className="badge badge--danger">
-            k_nom {MAINNET_ANONYMITY_SNAPSHOT.overallKNominal} → k_eff {MAINNET_ANONYMITY_SNAPSHOT.overallKEffective} ({MAINNET_ANONYMITY_SNAPSHOT.overallErosionPct}% eroded)
-          </span>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn--deposit"
+              disabled={refreshBusy}
+              onClick={() => void handleRefreshLiveSnapshot()}
+            >
+              {refreshBusy ? 'Syncing Bulk Snapshot…' : 'Refresh Live Mainnet Snapshot (0 RPC)'}
+            </button>
+            <span className="badge badge--danger">
+              k_nom {snapshot.overallKNominal} → k_eff {snapshot.overallKEffective} ({snapshot.overallErosionPct}% heuristic erosion)
+            </span>
+          </div>
         </div>
+
+        {refreshError && (
+          <div className="callout callout--danger mb-sm" role="alert">
+            Could not refresh live 0xbow snapshot: {refreshError} (showing baseline block {snapshot.snapshotBlock}).
+          </div>
+        )}
 
         <div className="wallet-strip" aria-label="Mainnet effective anonymity summary">
           <div className="wallet-strip-cell">
             <span className="wallet-strip-label">Nominal Anonymity (k_nom)</span>
-            <span className="wallet-strip-val mono">{MAINNET_ANONYMITY_SNAPSHOT.overallKNominal} deposits</span>
+            <span className="wallet-strip-val mono">{snapshot.overallKNominal} deposits</span>
             <span className="field-hint">
-              Shannon entropy {MAINNET_ANONYMITY_SNAPSHOT.overallEntropyNominalBits} bits · 0 in-pool transfers
+              Shannon entropy {snapshot.overallEntropyNominalBits} bits ·{' '}
+              <strong>{snapshot.inPoolTransfers} relayed in-pool transfers</strong>
             </span>
           </div>
           <div className="wallet-strip-cell">
             <span className="wallet-strip-label">Effective Anonymity (k_eff)</span>
-            <span className="wallet-strip-val mono">{MAINNET_ANONYMITY_SNAPSHOT.overallKEffective} deposits</span>
+            <span className="wallet-strip-val mono">{snapshot.overallKEffective} deposits</span>
             <span className="field-hint">
-              Entropy drops to {MAINNET_ANONYMITY_SNAPSHOT.overallEntropyEffectiveBits} bits ({MAINNET_ANONYMITY_SNAPSHOT.overallErosionPct}% heuristic erosion)
+              Heuristic bound {snapshot.overallEntropyEffectiveBits} bits ({snapshot.totalWithdrawals} withdrawals · {snapshot.totalRagequits} ragequits)
             </span>
           </div>
           <div className="wallet-strip-cell">
-            <span className="wallet-strip-label">Single-Relayer Signer Share</span>
+            <span className="wallet-strip-label">Single-Relayer Share (12/18 Audit)</span>
             <span className="wallet-strip-val mono">{MAINNET_AUDIT.relayerSignerSharePct.toFixed(1)}%</span>
             <span className="field-hint">
               {MAINNET_AUDIT.relayerSignerCount} withdrawals via 0xbow signer · median ASP delay {MAINNET_AUDIT.medianApprovalDelaySec}s
@@ -220,7 +317,7 @@ export function MainnetWatchPanel() {
           <div className="wallet-strip-cell">
             <span className="wallet-strip-label">Targeted RPC Queries Used</span>
             <span className="wallet-strip-val mono">0</span>
-            <span className="field-hint">100% local mirror / bulk EventSnapshot computation</span>
+            <span className="field-hint">100% local calculation over bulk public EventSnapshot</span>
           </div>
         </div>
 
@@ -232,27 +329,25 @@ export function MainnetWatchPanel() {
                   <th>Pool</th>
                   <th>k_nom</th>
                   <th>k_eff</th>
-                  <th>Entropy (bits)</th>
+                  <th>In-Pool Txs</th>
+                  <th>Withdraws</th>
                   <th>Single-Batch</th>
                   <th>FIFO ≤10m</th>
-                  <th>Exact-Amt</th>
                   <th>Ragequit</th>
                 </tr>
               </thead>
               <tbody>
-                {MAINNET_ANONYMITY_SNAPSHOT.byAsset.map((row) => (
+                {snapshot.byAsset.map((row) => (
                   <tr key={row.symbol}>
                     <th className="mono">{row.symbol}</th>
                     <td className="mono">{row.kNominal}</td>
                     <td className="mono">
                       <strong>{row.kEffective}</strong>
                     </td>
-                    <td className="mono">
-                      {row.entropyNominalBits} → {row.entropyEffectiveBits}
-                    </td>
+                    <td className="mono">{row.inPoolTransfers}</td>
+                    <td className="mono">{row.withdrawals}</td>
                     <td className="mono">{row.heuristics.singleDepositBatches}</td>
                     <td className="mono">{row.heuristics.fifoShortWindowMatches}</td>
-                    <td className="mono">{row.heuristics.exactAmountMatches}</td>
                     <td className="mono">{row.heuristics.ragequitExits}</td>
                   </tr>
                 ))}
@@ -265,7 +360,7 @@ export function MainnetWatchPanel() {
             <div className="btn-row">
               <span className="badge badge--spend">Pre-Spend k_eff Privacy Advisory</span>
               <span className={`badge ${advisory.riskLevel === 'low' ? 'badge--deposit' : advisory.riskLevel === 'medium' ? 'badge--spend' : 'badge--danger'}`}>
-                Risk: {advisory.riskLevel.toUpperCase()} (k_eff ≈ {advisory.projectedKEffective})
+                Risk: {advisory.riskLevel.toUpperCase()} (est. k_eff ≈ {advisory.projectedKEffective})
               </span>
             </div>
 
@@ -276,7 +371,7 @@ export function MainnetWatchPanel() {
                 aria-pressed={selectedSymbol === 'BNB'}
                 onClick={() => setSelectedSymbol('BNB')}
               >
-                BNB Pool (k_eff=9)
+                BNB Pool (k_eff={bnbPool.kEffective})
               </button>
               <button
                 type="button"
@@ -284,7 +379,7 @@ export function MainnetWatchPanel() {
                 aria-pressed={selectedSymbol === 'ppUSDT'}
                 onClick={() => setSelectedSymbol('ppUSDT')}
               >
-                ppUSDT Pool (k_eff=8)
+                ppUSDT Pool (k_eff={ppUsdtPool.kEffective})
               </button>
             </div>
 
@@ -352,13 +447,13 @@ export function MainnetWatchPanel() {
         <div className="panel-header">
           <div>
             <h2 id="ethbeat-heading" className="panel-title">
-              ETHBEAT (2026-12-23) Privacy Pools v2 Review — 0-RPC Leakage Comparison
+              ETHBEAT (2026-12-23) Privacy Pools v2 Review — Controlled RPC Leakage Comparison
             </h2>
             <p className="panel-subtitle">
-              ETHBEAT flagged that default Privacy Pools v2 withdrawals query Alchemy RPC with user state and IP simultaneously. Twofold eliminates targeted RPC reads completely via Local Chain Mirror + dual-context Nym Mixnet.
+              In controlled identical workflows, default SDK 1.1.0 wiring emitted 49–53 targeted user RPC reads vs 0 targeted shielded-pool reads in Twofold&apos;s Local Chain Mirror (1,054 full fork wire requests). Browser mode uses allowlisted direct HTTPS; CLI mode adds dual-exit Nym Mixnet IP separation.
             </p>
           </div>
-          <span className="badge badge--deposit">53+ Targeted RPC Leaks → 0</span>
+          <span className="badge badge--deposit">49–53 Targeted Reads → 0</span>
         </div>
 
         <div tabIndex={0} role="region" aria-label="ETHBEAT comparison table" className="table-wrapper">

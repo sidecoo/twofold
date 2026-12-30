@@ -87,8 +87,9 @@ export {
   ShapeTracker,
   selectNotesForSpend,
   countDistinctLabels,
+  checkLabelReuseForRecipient,
 } from './shape.ts';
-export type { SpendFlowKind, SpendShapeRecord, ShapeHistogram } from './shape.ts';
+export type { SpendFlowKind, SpendShapeRecord, ShapeHistogram, SelectNotesOptions } from './shape.ts';
 
 export {
   ERC5564_ANNOUNCEMENT_EVENT,
@@ -196,7 +197,10 @@ export type {
 } from './batch-planner.ts';
 
 export {
+  DEFAULT_RELAYER_TRANSFER_CALLERS,
+  isInPoolTransferEvent,
   computeEffectiveAnonymitySet,
+  computeAnonymityReportFromSnapshot,
   evaluateSpendPrivacyAdvisory,
 } from './anonymity-monitor.ts';
 export type {
@@ -207,6 +211,7 @@ export type {
   AssetAnonymityMetrics,
   AnonymityMonitorReport,
   SpendPrivacyAdvisory,
+  RawPublicEventSnapshot,
 } from './anonymity-monitor.ts';
 
 export {

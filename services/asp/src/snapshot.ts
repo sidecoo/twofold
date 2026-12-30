@@ -97,6 +97,8 @@ export function buildSnapshot(config: Config, index: IndexStore): Record<string,
         eventType: r.updated ? "LeafUpdated" : "LeafInserted",
     }));
 
+    const notes = buildNoteEvents(index, undefined, upTo).events;
+
     return {
         chainId: String(config.deployment.chainId),
         snapshotBlockNumber: String(upTo),
@@ -106,6 +108,7 @@ export function buildSnapshot(config: Config, index: IndexStore): Record<string,
         ragequits,
         leaves,
         keystoreLeaves,
+        notes,
     };
 }
 

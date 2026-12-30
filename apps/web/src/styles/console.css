@@ -1335,3 +1335,57 @@ pre,
     border-color: CanvasText;
   }
 }
+
+/* v6 Hero, Judge Proof Map & Link Buttons */
+.hero-panel {
+  border-color: var(--ctx-deposit-border);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.06), var(--bg-panel) 55%);
+}
+
+.hero-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--fg-primary);
+}
+
+.btn--hero {
+  padding: 0.62rem 1.15rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.judge-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.83rem;
+}
+
+.judge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.55rem;
+}
+
+.link-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--ctx-mainnet-ink);
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: var(--fg-primary);
+}

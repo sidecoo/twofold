@@ -6,21 +6,21 @@ const ACTOR_LABELS: Record<string, string> = {
   counterparty: 'Counterparty',
   operator: 'ASP / Relayer',
   rpc_provider: 'RPC',
-  nym_exit: 'Nym Exit',
-  doh_resolver: 'Quad9 DoH',
-  nym_bootstrap: 'Nym Setup',
+  nym_exit: 'Nym Exit (CLI)',
+  doh_resolver: 'Quad9 DoH (CLI)',
+  nym_bootstrap: 'Nym Setup (CLI)',
   app_origin: 'App Origin',
   auditor: 'Auditor',
 };
 
 const EVIDENCE_KINDS: ReadonlyArray<'all' | EvidenceEntry['kind']> = [
   'all',
-  'route',
+  'tx',
+  'proof',
   'audit',
+  'route',
   'benchmark',
   'test',
-  'proof',
-  'tx',
 ];
 
 export function VisibilityEvidencePanel() {
@@ -41,12 +41,20 @@ export function VisibilityEvidencePanel() {
     });
   }, [kindFilter, searchQuery]);
 
-  const countsByKind = useMemo(() => {
-    const map: Record<string, number> = { all: EVIDENCE.length };
+  const summary = useMemo(() => {
+    const byKind: Record<string, number> = { all: EVIDENCE.length };
+    let mainnetTxs = 0;
+    let testnetTxs = 0;
+    let forkTxs = 0;
     for (const item of EVIDENCE) {
-      map[item.kind] = (map[item.kind] ?? 0) + 1;
+      byKind[item.kind] = (byKind[item.kind] ?? 0) + 1;
+      if (item.kind === 'tx') {
+        if (item.chain === 'bsc') mainnetTxs += 1;
+        else if (item.chain === 'bsc-testnet') testnetTxs += 1;
+        else if (item.chain === 'bsc-testnet-fork') forkTxs += 1;
+      }
     }
-    return map;
+    return { byKind, mainnetTxs, testnetTxs, forkTxs };
   }, []);
 
   return (
@@ -56,7 +64,7 @@ export function VisibilityEvidencePanel() {
         <div className="panel-header">
           <div>
             <h2 id="vis-heading" className="panel-title">
-              Selective Visibility Matrix — Who Sees What (<code>visibility.json</code>)
+              Selective Visibility Matrix — CLI Nym vs. Web Direct (<code>visibility.json</code>)
             </h2>
             <p className="panel-subtitle">{VISIBILITY.notes}</p>
           </div>
@@ -70,7 +78,7 @@ export function VisibilityEvidencePanel() {
         <div tabIndex={0} role="region" aria-labelledby="vis-table-caption" className="table-wrapper">
           <table className="data-table">
             <caption id="vis-table-caption">
-              Click or focus any cell to inspect the cryptographic or network mechanism (<code>how</code>) from <code>visibility.json</code>
+              Click or focus any cell to inspect the exact cryptographic and transport mechanism (<code>how</code>) from <code>visibility.json</code>
             </caption>
             <thead>
               <tr>
@@ -131,7 +139,9 @@ export function VisibilityEvidencePanel() {
               Verifiable Evidence Ledger (<code>evidence.json</code>)
             </h2>
             <p className="panel-subtitle">
-              Every L1–L4 &amp; I1 test run, 11 live BSC Testnet deployment/smoke transactions, 17 fork transactions, 15 Groth16 proofs, Quad9 DoH captures, mainnet empirical audit, and static web CSP audit.
+              Dynamically indexed across {EVIDENCE.length} records: {summary.mainnetTxs} live BSC Mainnet (Chain 56) transactions,{' '}
+              {summary.testnetTxs} live BSC Testnet (Chain 97) transactions (including PR #10 bound stealth), {summary.forkTxs} fork transactions,{' '}
+              {summary.byKind.audit ?? 0} audits, and {summary.byKind.proof ?? 0} Groth16 proof captures.
             </p>
           </div>
           <span className="badge badge--neutral">{filteredEvidence.length} / {EVIDENCE.length} records</span>
@@ -146,7 +156,7 @@ export function VisibilityEvidencePanel() {
               aria-pressed={kindFilter === kind}
               onClick={() => setKindFilter(kind)}
             >
-              {kind.toUpperCase()} ({countsByKind[kind] ?? 0})
+              {kind.toUpperCase()} ({summary.byKind[kind] ?? 0})
             </button>
           ))}
         </div>
@@ -159,7 +169,7 @@ export function VisibilityEvidencePanel() {
           <input
             id="ev-search"
             type="search"
-            placeholder="e.g. ragequit, doh-quad9, 0xffe8, allowance..."
+            placeholder="e.g. ppUSDT, PR #10, ragequit, allowance..."
             value={searchQuery}
             aria-describedby="ev-search-hint"
             onChange={(e) => setSearchQuery(e.target.value)}

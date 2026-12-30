@@ -1,9 +1,16 @@
 import { NATIVE_ASSET_ADDRESS, NoteStatus, type Address, type Hex, type Note, type PaymentRequest } from '@0xbow/privacy-pools-v2-sdk';
 import type { RecipientIdentifier } from '@0xbow/privacy-pools-v2-sdk/stealth';
-import { privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { formatEther, parseEther } from 'viem';
 
-import { BSC_MAINNET_PPUSDT_YIELD, BSC_MAINNET_READONLY_PROFILE, EPOCH_BLOCKS, createBscTestnetProfile, type ChainProfile } from '@twofold/core/profiles.ts';
+import {
+  BSC_MAINNET_PPUSDT_YIELD,
+  BSC_MAINNET_READONLY_PROFILE,
+  EPOCH_BLOCKS,
+  createBscMainnetProfile,
+  createBscTestnetProfile,
+  type ChainProfile,
+} from '@twofold/core/profiles.ts';
 import { createProfileEgressPolicy } from '@twofold/core/egress.ts';
 import { ExitIpCollisionError, InvalidPaymentRequestError } from '@twofold/core/errors.ts';
 import {
@@ -18,6 +25,7 @@ import {
 } from '@twofold/core/yield-math.ts';
 import {
   ShapeTracker,
+  checkLabelReuseForRecipient,
   countDistinctLabels,
   formatShape,
   selectNotesForSpend,
@@ -76,9 +84,12 @@ import {
   type BatchWithdrawalPlan,
 } from '@twofold/core/batch-planner.ts';
 import {
+  DEFAULT_RELAYER_TRANSFER_CALLERS,
+  computeAnonymityReportFromSnapshot,
   computeEffectiveAnonymitySet,
   evaluateSpendPrivacyAdvisory,
   type AnonymityMonitorReport,
+  type RawPublicEventSnapshot,
   type SpendPrivacyAdvisory,
 } from '@twofold/core/anonymity-monitor.ts';
 import {
@@ -106,6 +117,7 @@ export {
   BSC_MAINNET_PPUSDT_YIELD,
   BSC_MAINNET_READONLY_PROFILE,
   DEFAULT_DOH_ENDPOINTS,
+  DEFAULT_RELAYER_TRANSFER_CALLERS,
   DENIED_SELECTORS,
   EPOCH_BLOCKS,
   EgressRefused,
@@ -116,7 +128,9 @@ export {
   ShapeTracker,
   SwapLocalRpcInteractor,
   calcVettingFee,
+  checkLabelReuseForRecipient,
   countDistinctLabels,
+  createBscMainnetProfile,
   createBscTestnetProfile,
   createChain97MockSwapQuoteProvider,
   createEip1193WalletSigner,
@@ -154,6 +168,7 @@ export {
   MAX_RELAY_BATCH,
   POOL_ROOT_HISTORY_SIZE,
   planBatchWithdrawal,
+  computeAnonymityReportFromSnapshot,
   computeEffectiveAnonymitySet,
   evaluateSpendPrivacyAdvisory,
   EIP1967_IMPLEMENTATION_SLOT,
@@ -181,6 +196,7 @@ export type {
   PaymentReceiptV1,
   PayoutRouting,
   PqaiWatchReport,
+  RawPublicEventSnapshot,
   ReceiptVerificationResult,
   SignedPaymentRequest,
   SpendPrivacyAdvisory,
@@ -190,7 +206,7 @@ export type {
   WalletSigner,
 };
 
-/** Default chain-97 profile wired to the live BSC Testnet deployment addresses. */
+/** Default chain-97 profile wired to the live BSC Testnet deployment addresses with verified ASP snapshot seeding. */
 export const DEFAULT_TESTNET_PROFILE: ChainProfile = createBscTestnetProfile({
   name: 'BNB Smart Chain Testnet (chain 97 · Live Deployment)',
   aspUrl: 'https://twofold-asp.sidecoo.com',
@@ -206,6 +222,7 @@ export const DEFAULT_TESTNET_PROFILE: ChainProfile = createBscTestnetProfile({
   },
   deploymentBlock: BigInt(LIVE_CHAIN97_DEPLOYMENT.deploymentBlock),
   epochBlocks: EPOCH_BLOCKS,
+  seedFromSnapshot: true,
   yieldNative: {
     share: LIVE_CHAIN97_DEPLOYMENT.contracts.yieldShare,
     zap: LIVE_CHAIN97_DEPLOYMENT.contracts.yieldZap,
@@ -223,20 +240,58 @@ export const DEFAULT_TESTNET_PROFILE: ChainProfile = createBscTestnetProfile({
   },
 });
 
+/** Compresses a 65-byte uncompressed secp256k1 public key (`0x04<x><y>`) to 33-byte compressed hex (`0x02/0x03<x>`). */
+function compressSecp256k1PubKey(uncompressed: Hex): Hex {
+  const clean = uncompressed.replace(/^0x/, '');
+  if (clean.length === 66 && (clean.startsWith('02') || clean.startsWith('03'))) {
+    return `0x${clean.toLowerCase()}` as Hex;
+  }
+  if (clean.length !== 130 || !clean.startsWith('04')) {
+    throw new Error('Expected 65-byte uncompressed secp256k1 public key');
+  }
+  const xHex = clean.slice(2, 66);
+  const yLastByte = parseInt(clean.slice(128, 130), 16);
+  const prefix = yLastByte % 2 === 0 ? '02' : '03';
+  return `0x${prefix}${xHex.toLowerCase()}` as Hex;
+}
+
+export interface FreshSessionRecipient {
+  readonly address: Address;
+  readonly payoutAddress: Address;
+  readonly stealthMetaUri: string;
+}
+
 /**
- * Hardhat / Anvil well-known public test account #1 (FORK DEMO FIXTURE ONLY — NOT A SECRET, zero real funds).
- * Used strictly for local offline EIP-712 payment-request sign/verify demonstration in Recorded Fork Evidence mode.
+ * Generates a fresh per-session CSPRNG recipient address, 0-nonce payout address,
+ * and ERC-5564 canonical stealth meta-address (replacing static G/2G or Anvil test accounts — M3 fix).
  */
-const BOB_DEMO_PK = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d' as Hex;
-const BOB_DEMO_VIEWING_KEY = '0x8b4c9e21f7a304d6c85e2a1904b7d2e5f81a3c6d9e0f1a2b3c4d5e6f7a8b9c0d' as Hex;
-const BOB_DEMO_NULLIFYING_HASH = 0x4a2f7c8d9e1b3a5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2cn;
+export function generateFreshSessionRecipient(): FreshSessionRecipient {
+  const recipientAcct = privateKeyToAccount(generatePrivateKey());
+  const payoutAcct = privateKeyToAccount(generatePrivateKey());
+  const spendAcct = privateKeyToAccount(generatePrivateKey());
+  const viewAcct = privateKeyToAccount(generatePrivateKey());
+  const spendCompressed = compressSecp256k1PubKey(spendAcct.publicKey as Hex).slice(2);
+  const viewCompressed = compressSecp256k1PubKey(viewAcct.publicKey as Hex).slice(2);
+  return {
+    address: recipientAcct.address as Address,
+    payoutAddress: payoutAcct.address as Address,
+    stealthMetaUri: `st:eth:0x${spendCompressed}${viewCompressed}`,
+  };
+}
 
-export const DEMO_RECIPIENT_ACCOUNT = privateKeyToAccount(BOB_DEMO_PK);
-export const DEMO_RECIPIENT_VIEWING_KEY = BOB_DEMO_VIEWING_KEY;
+/**
+ * Ephemeral session invoice signer (fresh CSPRNG key per browser session for offline EIP-712
+ * payment-request sign/verify demonstration — zero well-known Anvil private keys exposed to users).
+ */
+const SESSION_INVOICE_PK = generatePrivateKey();
+const SESSION_INVOICE_VIEWING_KEY = generatePrivateKey();
+const SESSION_INVOICE_NULLIFYING_HASH = BigInt(generatePrivateKey()) % (1n << 250n);
 
-/** Valid canonical ERC-5564 stealth meta-address (secp256k1 G || 2G compressed, testnet demo fixture). */
-export const DEFAULT_STEALTH_META_URI =
-  'st:eth:0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179802c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5';
+export const DEMO_RECIPIENT_ACCOUNT = privateKeyToAccount(SESSION_INVOICE_PK);
+export const DEMO_RECIPIENT_VIEWING_KEY = SESSION_INVOICE_VIEWING_KEY;
+
+/** Fresh per-session ERC-5564 stealth meta-address URI (generated via CSPRNG, never static G || 2G). */
+export const DEFAULT_STEALTH_META_URI = generateFreshSessionRecipient().stealthMetaUri;
 
 /** Parses a canonical `st:eth:0x<33B spending><33B viewing>` URI into SDK RecipientIdentifier. */
 export function parseStealthMetaUri(uri: string): RecipientIdentifier {
@@ -271,7 +326,7 @@ export async function createDemoSignedPaymentRequest(args: {
     amount: wei.toString(),
     paymentId: randHex,
     tag: ('0x' + randHex.slice(2, 18)) as Hex,
-    paymentPubKey: BOB_DEMO_VIEWING_KEY,
+    paymentPubKey: SESSION_INVOICE_VIEWING_KEY,
     noteAddressHashes: [
       ('0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174') as Hex,
     ],
@@ -288,7 +343,7 @@ export async function createDemoSignedPaymentRequest(args: {
     },
     chainId: DEFAULT_TESTNET_PROFILE.chainId,
     keystoreAddress: DEFAULT_TESTNET_PROFILE.deployment.keystore,
-    keystoreViewingKey: BOB_DEMO_VIEWING_KEY,
+    keystoreViewingKey: SESSION_INVOICE_VIEWING_KEY,
     sdkRequest,
     expiresAtMs,
     memo: args.memo,
@@ -306,12 +361,12 @@ export async function verifyDemoPaymentRequest(
     mirror: {
       async nullifyingKeyHash(account: string): Promise<bigint> {
         return account.toLowerCase() === DEMO_RECIPIENT_ACCOUNT.address.toLowerCase()
-          ? BOB_DEMO_NULLIFYING_HASH
+          ? SESSION_INVOICE_NULLIFYING_HASH
           : 0n;
       },
       async viewingKey(account: string): Promise<Hex> {
         return account.toLowerCase() === DEMO_RECIPIENT_ACCOUNT.address.toLowerCase()
-          ? BOB_DEMO_VIEWING_KEY
+          ? SESSION_INVOICE_VIEWING_KEY
           : (('0x' + '00'.repeat(32)) as Hex);
       },
     },
@@ -358,10 +413,10 @@ export function computeLocalYieldQuote(amountBnb: string, vettingFeeBps = 10n): 
   };
 }
 
-/** Initial recorded ACTIVE notes from I1 fork for interactive G8 note selection. */
+/** Initial recorded ACTIVE notes from I1 fork for interactive G8 note selection (Recorded Evidence mode only). */
 export function createDemoActiveNotes(): Note[] {
   const labelA = '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174' as Hex;
-  const labelB = '0x7c8e12ab34cd56ef789012ab34cd56ef789012ab34cd56ef789012ab34cd56ef' as Hex;
+  const labelB = '0x2c014964f3a8e19d7b52c04e81a6f92d34e7b5c18a2f094d6e3a17c85b423cb5' as Hex;
   return [
     {
       commitment: '0x261b14dbcf080b70094c5152cdeccae76b210ca28835778eb72abfdd5f3f6ad7' as Hex,
@@ -481,13 +536,17 @@ export function assertContextsDistinct(depositExitIp: string, spendExitIp: strin
 }
 
 /**
- * Generates a real Poseidon-verified sample compliance receipt for instant auditing
- * and tamper-rejection testing in the `/verify` Receipt Auditor panel.
+ * Builds an explicitly labelled offline Poseidon self-test receipt fixture (H2 & H3 honesty fix:
+ * never attaches a live Chain-97 txHash to synthetic preimage values, and never injected into
+ * live on-chain snapshot verification — only used when the auditor explicitly tests offline
+ * Poseidon recomputation / tamper rejection without a live session receipt).
  */
 export async function buildSampleComplianceReceipt(): Promise<{
   receipt: PaymentReceiptV1;
-  mirrorCommitments: Set<bigint>;
+  mirrorCommitments: Map<bigint, bigint>;
+  isOfflineFixture: true;
 }> {
+  const fixtureTimestamp = 1797611436n; // 2026-12-18T16:30:36Z (I1 fork capture era)
   const receipt = await exportPaymentReceipt({
     chainId: DEFAULT_TESTNET_PROFILE.chainId,
     poolAddress: DEFAULT_TESTNET_PROFILE.deployment.poolVault,
@@ -495,42 +554,44 @@ export async function buildSampleComplianceReceipt(): Promise<{
     toRecipientWallet: DEMO_RECIPIENT_ACCOUNT.address as Address,
     valueWei: parseEther('0.04'),
     amountFormatted: '0.04 tBNB',
-    txHash: '0x9291591f73bb22a54b1e4088aa21fc64876e997299a8861399d563b8378f8263' as Hex,
-    explorerUrl:
-      'https://testnet.bscscan.com/tx/0x9291591f73bb22a54b1e4088aa21fc64876e997299a8861399d563b8378f8263',
-    memo: 'Twofold Private Payment #402 (Chain-97 Live Transfer · Offline Poseidon Sample Preimage)',
+    txHash: '0xcb6f1e0236e1684246abc66d4553c4edacafcea2c1465efb8beb386a9ee8a635' as Hex,
+    memo: 'Offline I1 Fork Poseidon Self-Test Fixture (not a live Chain-97 tx claim — run live Alice -> Bob flow for an on-chain receipt)',
     label: '0x1f529bedcc8fac70742c2679ed70778674f57a7d4a7ef70b7a21c776a85ee174' as Hex,
-    noteSecret: '0x99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbb01' as Hex,
+    noteSecret: '0x4d7e8a9c1b2f305162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f' as Hex,
   });
   return {
     receipt,
-    mirrorCommitments: new Set([BigInt(receipt.note.commitment)]),
+    mirrorCommitments: new Map([[BigInt(receipt.note.commitment), fixtureTimestamp]]),
+    isOfflineFixture: true,
   };
 }
 
 let activeBrowserGuard: Guard | undefined;
 let activeGuardOnViolation: ((v: GuardViolation) => void) | undefined;
 
+const LIVE_BROWSER_ALLOWLIST_HOSTS = [
+  'validator.nymtech.net',
+  'twofold-asp.sidecoo.com',
+  'twofold-relay.sidecoo.com',
+  'bsc-testnet-rpc.publicnode.com',
+  '97.rpc.thirdweb.com',
+  'bsc-rpc.publicnode.com',
+  'api-v2.0xbow.io',
+  'v2.fastrelay.xyz',
+];
+
 /**
- * Arms and immediately seals the real @twofold/nym-transport browser leak guard on main thread.
+ * Arms and optionally seals the real @twofold/nym-transport browser leak guard on main thread.
  * Uses `allowSameOrigin: true` + `allowSameOriginWorker: true` so same-origin JS/WASM chunks
- * and the dedicated Groth16 Web Worker load cleanly while blocking all cross-origin clearnet traffic.
+ * and the dedicated Groth16 Web Worker load cleanly while blocking all unauthorized origins.
  */
 export function armBrowserLeakGuard(
   onViolation: (v: GuardViolation) => void,
   opts?: { testnetLive?: boolean },
 ): Guard {
   activeGuardOnViolation = onViolation;
-  const testnetLive = Boolean(opts?.testnetLive);
-  const setupHosts = testnetLive
-    ? [
-        'validator.nymtech.net',
-        'twofold-asp.sidecoo.com',
-        'twofold-relay.sidecoo.com',
-        'bsc-testnet-rpc.publicnode.com',
-        '97.rpc.thirdweb.com',
-      ]
-    : ['validator.nymtech.net'];
+  const liveAllowed = Boolean(opts?.testnetLive);
+  const setupHosts = liveAllowed ? LIVE_BROWSER_ALLOWLIST_HOSTS : ['validator.nymtech.net'];
   const guard = installBrowserGuard({
     setupHosts,
     tunnelPorts: [9001],
@@ -538,7 +599,7 @@ export function armBrowserLeakGuard(
     allowSameOriginWorker: true,
     onViolation,
   });
-  if (!testnetLive) {
+  if (!liveAllowed) {
     guard.seal();
   }
   activeBrowserGuard = guard;
@@ -546,21 +607,13 @@ export function armBrowserLeakGuard(
 }
 
 /**
- * Configures browser guard for explicit user-opted BSC Testnet live mode (allowing ONLY
- * Twofold's self-operated ASP/Relayer and pinned BSC Testnet RPCs, still blocking all CDNs/trackers).
+ * Configures browser guard for live network modes (allowing ONLY Twofold's Chain-97 ASP/Relayer,
+ * official 0xbow BSC Mainnet endpoints, and pinned BSC RPCs, still blocking all CDNs/trackers).
  */
 export function setBrowserGuardTestnetAllowlist(enabled: boolean): void {
   if (!activeBrowserGuard) return;
   activeBrowserGuard.uninstall();
-  const setupHosts = enabled
-    ? [
-        'validator.nymtech.net',
-        'twofold-asp.sidecoo.com',
-        'twofold-relay.sidecoo.com',
-        'bsc-testnet-rpc.publicnode.com',
-        '97.rpc.thirdweb.com',
-      ]
-    : ['validator.nymtech.net'];
+  const setupHosts = enabled ? LIVE_BROWSER_ALLOWLIST_HOSTS : ['validator.nymtech.net'];
   const guard = installBrowserGuard({
     setupHosts,
     tunnelPorts: [9001],

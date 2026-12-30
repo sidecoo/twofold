@@ -1,7 +1,7 @@
 import type { ContextRole } from '../lib/core-bridge.ts';
 
-export type OperatingMode = 'bsc-testnet-live' | 'mainnet-readonly' | 'fork-evidence';
-export type PrimarySection = 'privacy-pools' | 'receipt-auditor' | 'visibility-evidence';
+export type OperatingMode = 'bsc-testnet-live' | 'bsc-mainnet-live' | 'fork-evidence';
+export type PrimarySection = 'pay' | 'swap-earn' | 'verify' | 'audit-evidence';
 
 export interface ActiveContextInfo {
   role: ContextRole;
@@ -10,6 +10,7 @@ export interface ActiveContextInfo {
   exitIp: string;
   rpcUrl: string;
   guardViolations: number;
+  liveRequests: number;
 }
 
 interface HeaderBarProps {
@@ -20,10 +21,10 @@ interface HeaderBarProps {
   activeContext: ActiveContextInfo;
 }
 
-const NAV_ITEMS: ReadonlyArray<{ id: PrimarySection; label: string }> = [
-  { id: 'privacy-pools', label: 'Privacy Pools Wallet' },
-  { id: 'receipt-auditor', label: 'Receipt Auditor (/verify)' },
-  { id: 'visibility-evidence', label: 'Mainnet & Privacy' },
+const NAV_ITEMS: ReadonlyArray<{ id: 'pay' | 'swap-earn' | 'verify'; label: string }> = [
+  { id: 'pay', label: 'Pay' },
+  { id: 'swap-earn', label: 'Swap & Earn' },
+  { id: 'verify', label: 'Verify' },
 ];
 
 export function HeaderBar({
@@ -47,60 +48,54 @@ export function HeaderBar({
             </div>
             <div>
               <h1 className="brand-title">Twofold</h1>
-              <p className="brand-sub">Privacy Pools v2 Wallet — Private Payments, Swaps &amp; Yield · BNB Smart Chain</p>
+              <p className="brand-sub">Private payments, swaps &amp; yield on BNB Chain — Privacy Pools v2</p>
             </div>
           </div>
 
           <div className="header-controls">
-            <div className="mode-bar" role="group" aria-label="Operating Mode">
+            <div className="mode-bar" role="group" aria-label="Network mode">
               <button
                 type="button"
                 className="mode-btn mode-btn--testnet"
                 aria-pressed={mode === 'bsc-testnet-live'}
                 onClick={() => onModeChange('bsc-testnet-live')}
               >
-                BSC Testnet Live
+                BSC Testnet (Live)
               </button>
               <button
                 type="button"
                 className="mode-btn mode-btn--mainnet"
-                aria-pressed={mode === 'mainnet-readonly'}
-                onClick={() => onModeChange('mainnet-readonly')}
+                aria-pressed={mode === 'bsc-mainnet-live'}
+                onClick={() => onModeChange('bsc-mainnet-live')}
               >
-                Mainnet Read-Only (0xbow)
-              </button>
-              <button
-                type="button"
-                className="mode-btn"
-                aria-pressed={mode === 'fork-evidence'}
-                onClick={() => onModeChange('fork-evidence')}
-              >
-                Recorded Evidence
+                BSC Mainnet (0xbow Live)
               </button>
             </div>
 
             <details className="privacy-drawer">
               <summary className="privacy-pill">
-                <span>Advanced Network Privacy</span>
-                <span className="privacy-pill-meta mono">0 RPC Leaks</span>
+                <span>Network Privacy</span>
+                <span className="privacy-pill-meta mono">0 Shielded RPC Leaks</span>
               </summary>
               <div className="privacy-drawer-body">
                 <dl className="kv-list">
-                  <dt>Local Chain Mirror</dt>
+                  <dt>Transport Mode</dt>
                   <dd>
-                    <strong>0 targeted RPC queries</strong> (epoch-aligned 10,000-block bulk logs &amp; root-verified ASP leaf sets)
+                    {mode === 'fork-evidence'
+                      ? 'Offline Recorded Evidence (0 network requests)'
+                      : 'Browser Direct Allowlisted HTTPS (IP visible to RPC/ASP/Relayer; 0 external CDNs)'}
+                  </dd>
+                  <dt>Shielded Pool Reads</dt>
+                  <dd>
+                    <strong>0 targeted pool/Keystore RPC queries</strong> ({activeContext.liveRequests} bulk mirror calls this session; notes, nullifiers &amp; viewing keys answered locally)
                   </dd>
                   <dt>Browser Leak Guard</dt>
                   <dd className="mono">
-                    {activeContext.guardViolations} violations · Strict CSP · 0 external CDNs
+                    {activeContext.guardViolations} violations · Strict CSP · SHA-256 Pinned Circuits
                   </dd>
-                  <dt>Active Context</dt>
-                  <dd className="mono">
-                    {activeContext.role} ({activeContext.rpcUrl})
-                  </dd>
-                  <dt>Optional CLI Mixnet</dt>
+                  <dt>IP-Level Mixnet (CLI)</dt>
                   <dd>
-                    Run <code>apps/cli</code> for dual-exit Nym Mixnet routing (last verified exits:{' '}
+                    Run <code>apps/cli</code> for dual-exit Nym Mixnet IP separation (last verified exits:{' '}
                     <span className="mono">{activeContext.exitIp}</span> via <span className="mono">{activeContext.gateway}</span>)
                   </dd>
                 </dl>
@@ -108,9 +103,9 @@ export function HeaderBar({
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => onSectionChange('visibility-evidence')}
+                    onClick={() => onSectionChange('audit-evidence')}
                   >
-                    Open Mainnet &amp; Privacy Audit
+                    Mainnet Watch &amp; Audit Ledger
                   </button>
                   <a
                     href="https://github.com/sidecoo/twofold"
@@ -140,6 +135,14 @@ export function HeaderBar({
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="nav-link"
+            aria-current={section === 'audit-evidence' ? 'page' : undefined}
+            onClick={() => onSectionChange('audit-evidence')}
+          >
+            Mainnet &amp; Proofs
+          </button>
         </div>
       </nav>
     </header>
