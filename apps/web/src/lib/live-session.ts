@@ -1,7 +1,7 @@
 // Browser-side real execution engine wiring `@twofold/core` (`createTwofoldWallet`),
 // `BrowserWorkerProver`, `VerifiedFetchCircuitArtifacts`, and strict allowlisted HTTPS
-// contexts (enforcing `createProfileEgressPolicy` + `MemoryRouteLog` with 0 targeted
-// shielded-pool RPC reads).
+// contexts (enforcing `createProfileEgressPolicy` + `MemoryRouteLog` with real route-log
+// targeted-read counting).
 import {
   InMemoryStorageService,
   NATIVE_ASSET_ADDRESS,
@@ -23,9 +23,11 @@ import { bsc, bscTestnet } from 'viem/chains';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import {
+  assertRelayQuoteAcceptable,
   createTwofoldWallet,
   type TwofoldWallet,
   type DepositResult,
+  type RagequitResult,
   type TransferResult,
   type StealthPayResult,
   type WithdrawResult,
@@ -34,7 +36,8 @@ import {
   type WithdrawAndSwapResult,
 } from '@twofold/core/wallet.ts';
 import type { ChainProfile } from '@twofold/core/profiles.ts';
-import { createProfileEgressPolicy } from '@twofold/core/egress.ts';
+import { countTargetedPoolReads, createProfileEgressPolicy } from '@twofold/core/egress.ts';
+import { isTransientAspRootMismatch } from '@twofold/core/approval.ts';
 import { createEphemeralWalletSigner, deriveTwofoldKeys, type WalletSigner } from '@twofold/core/signer.ts';
 import { exportPaymentReceipt, type PaymentReceiptV1 } from '@twofold/core/receipt.ts';
 import { EgressRefused } from '@twofold/nym-transport/errors.ts';
@@ -66,6 +69,13 @@ function randomHex(bytes: number): string {
 
 function byteLen(s: string): number {
   return new TextEncoder().encode(s).length;
+}
+
+function extractRpcSelector(method: string, params: unknown[]): string | undefined {
+  if (method !== 'eth_call') return undefined;
+  const call = params[0] as { data?: string; input?: string } | undefined;
+  const data = (call?.data ?? call?.input ?? '').toLowerCase();
+  return /^0x[0-9a-f]{8}/.test(data) ? data.slice(0, 10) : undefined;
 }
 
 /**
@@ -112,7 +122,7 @@ export class BrowserDirectHttpsContext implements TunnelContext {
   private async send(
     input: string,
     init: RequestInit,
-    meta: { kind?: RouteLogEntry['kind']; rpcMethod?: string },
+    meta: { kind?: RouteLogEntry['kind']; rpcMethod?: string; rpcSelector?: string },
   ): Promise<Response> {
     if (this.closed) throw new Error('BrowserDirectHttpsContext is closed');
     const u = describeUrl(input);
@@ -144,6 +154,7 @@ export class BrowserDirectHttpsContext implements TunnelContext {
       host: u.host,
       pathClass: u.pathClass,
       rpcMethod: meta.rpcMethod,
+      ...(meta.rpcSelector ? { rpcSelector: meta.rpcSelector } : {}),
       bytesOut,
     };
     try {
@@ -190,11 +201,12 @@ export class BrowserDirectHttpsContext implements TunnelContext {
     if (Array.isArray(msg)) throw new EgressRefused('rpc', 'JSON-RPC batches are not allowed');
     const { method, params } = msg as { method?: string; params?: unknown[] };
     this.egress.checkRpc(String(method), params ?? []);
+    const rpcSelector = extractRpcSelector(String(method), params ?? []);
     const retries = method === 'eth_sendRawTransaction' ? 0 : 1;
     let last: unknown;
     for (let i = 0; i <= retries; i += 1) {
       try {
-        return await this.send(url, init, { kind: 'rpc', rpcMethod: method });
+        return await this.send(url, init, { kind: 'rpc', rpcMethod: method, rpcSelector });
       } catch (err) {
         if (err instanceof EgressRefused) throw err;
         last = err;
@@ -214,7 +226,7 @@ export class BrowserDirectHttpsContext implements TunnelContext {
 
 export interface LiveEgressStats {
   readonly totalRequests: number;
-  readonly targetedPoolReads: 0;
+  readonly targetedPoolReads: number;
   readonly depositContextRequests: number;
   readonly spendContextRequests: number;
   readonly byHost: Record<string, number>;
@@ -269,6 +281,11 @@ export interface LiveSwapOutcome extends WithdrawAndSwapResult {
   readonly explorerUrl: string;
 }
 
+export interface LiveRagequitOutcome extends RagequitResult {
+  readonly notes: readonly Note[];
+  readonly explorerUrl: string;
+}
+
 export function explorerTxUrl(chainId: number, txHash: Hash): string {
   return chainId === 56
     ? `https://bscscan.com/tx/${txHash}`
@@ -279,6 +296,9 @@ export function explorerTxUrl(chainId: number, txHash: Hash): string {
  * Stateful browser live wallet controller backed by `@twofold/core`'s `createTwofoldWallet`.
  * Keeps strict Deposit vs Spend context isolation while sharing derived keys and in-memory
  * encrypted note storage for the active browser session.
+ *
+ * W7 fix: failed initialization promises clear their cache so rejecting MetaMask or a transient
+ * RPC glitch can be retried cleanly without reconnecting.
  */
 export class BrowserLiveSession {
   readonly profile: ChainProfile;
@@ -307,62 +327,80 @@ export class BrowserLiveSession {
   }
 
   private getProtocolKeys(): Promise<ProtocolKeys> {
-    this.protocolKeysPromise ??= deriveTwofoldKeys(this.signer, this.profile.chainId);
+    if (!this.protocolKeysPromise) {
+      const p = deriveTwofoldKeys(this.signer, this.profile.chainId).catch((err) => {
+        if (this.protocolKeysPromise === p) this.protocolKeysPromise = undefined;
+        throw err;
+      });
+      this.protocolKeysPromise = p;
+    }
     return this.protocolKeysPromise;
   }
 
   async getDepositWallet(): Promise<TwofoldWallet> {
-    this.depositWalletPromise ??= (async () => {
-      this.onStatus?.('Initializing Deposit Context + root-verified Local Chain Mirror…');
-      const protocolKeys = await this.getProtocolKeys();
-      const ctx = new BrowserDirectHttpsContext({
-        role: 'deposit',
-        egress: createProfileEgressPolicy(this.profile, 'deposit'),
-        routeLog: this.depositRouteLog,
-        fetchFn: this.fetchFn,
+    if (!this.depositWalletPromise) {
+      const p = (async () => {
+        this.onStatus?.('Initializing Deposit Context + root-verified Local Chain Mirror…');
+        const protocolKeys = await this.getProtocolKeys();
+        const ctx = new BrowserDirectHttpsContext({
+          role: 'deposit',
+          egress: createProfileEgressPolicy(this.profile, 'deposit'),
+          routeLog: this.depositRouteLog,
+          fetchFn: this.fetchFn,
+        });
+        return createTwofoldWallet({
+          profile: this.profile,
+          role: 'deposit',
+          context: ctx,
+          signer: this.signer,
+          protocolKeys,
+          storage: this.storage,
+          storageKdfParams: BROWSER_KDF_PARAMS,
+          circuitArtifacts: this.artifacts,
+          prover: this.prover,
+        });
+      })().catch((err) => {
+        if (this.depositWalletPromise === p) this.depositWalletPromise = undefined;
+        throw err;
       });
-      return createTwofoldWallet({
-        profile: this.profile,
-        role: 'deposit',
-        context: ctx,
-        signer: this.signer,
-        protocolKeys,
-        storage: this.storage,
-        storageKdfParams: BROWSER_KDF_PARAMS,
-        circuitArtifacts: this.artifacts,
-        prover: this.prover,
-      });
-    })();
+      this.depositWalletPromise = p;
+    }
     return this.depositWalletPromise;
   }
 
   async getSpendWallet(): Promise<TwofoldWallet> {
-    this.spendWalletPromise ??= (async () => {
-      this.onStatus?.('Initializing Spend Context + Relayer details…');
-      const protocolKeys = await this.getProtocolKeys();
-      const ctx = new BrowserDirectHttpsContext({
-        role: 'spend',
-        egress: createProfileEgressPolicy(this.profile, 'spend'),
-        routeLog: this.spendRouteLog,
-        fetchFn: this.fetchFn,
+    if (!this.spendWalletPromise) {
+      const p = (async () => {
+        this.onStatus?.('Initializing Spend Context + Relayer details…');
+        const protocolKeys = await this.getProtocolKeys();
+        const ctx = new BrowserDirectHttpsContext({
+          role: 'spend',
+          egress: createProfileEgressPolicy(this.profile, 'spend'),
+          routeLog: this.spendRouteLog,
+          fetchFn: this.fetchFn,
+        });
+        const w = await createTwofoldWallet({
+          profile: this.profile,
+          role: 'spend',
+          context: ctx,
+          signer: this.signer,
+          protocolKeys,
+          storage: this.storage,
+          storageKdfParams: BROWSER_KDF_PARAMS,
+          circuitArtifacts: this.artifacts,
+          prover: this.prover,
+          relayerDetails: this.cachedRelayerDetails,
+        });
+        if (!this.cachedRelayerDetails && w.getRelayerDetails()) {
+          this.cachedRelayerDetails = w.getRelayerDetails();
+        }
+        return w;
+      })().catch((err) => {
+        if (this.spendWalletPromise === p) this.spendWalletPromise = undefined;
+        throw err;
       });
-      const w = await createTwofoldWallet({
-        profile: this.profile,
-        role: 'spend',
-        context: ctx,
-        signer: this.signer,
-        protocolKeys,
-        storage: this.storage,
-        storageKdfParams: BROWSER_KDF_PARAMS,
-        circuitArtifacts: this.artifacts,
-        prover: this.prover,
-        relayerDetails: this.cachedRelayerDetails,
-      });
-      if (!this.cachedRelayerDetails && w.getRelayerDetails()) {
-        this.cachedRelayerDetails = w.getRelayerDetails();
-      }
-      return w;
-    })();
+      this.spendWalletPromise = p;
+    }
     return this.spendWalletPromise;
   }
 
@@ -373,9 +411,17 @@ export class BrowserLiveSession {
     return wallet.notes();
   }
 
-  async checkApproval(labelOrCommitment: Hex) {
+  async checkApproval(
+    labelOrCommitment: Hex,
+    opts?: { maxTransientRetries?: number; retryDelayMs?: number },
+  ) {
     const wallet = await this.getDepositWallet();
-    return wallet.approvalStatus(labelOrCommitment);
+    return wallet.approvalStatus(labelOrCommitment, opts);
+  }
+
+  async isKeystoreRegistered(): Promise<boolean> {
+    const wallet = await this.getDepositWallet();
+    return wallet.isKeystoreRegistered();
   }
 
   async depositNative(amountWei: bigint): Promise<LiveDepositOutcome> {
@@ -418,11 +464,28 @@ export class BrowserLiveSession {
     };
   }
 
+  async ragequit(commitment: Hash): Promise<LiveRagequitOutcome> {
+    const wallet = await this.getDepositWallet();
+    await wallet.sync();
+    this.onStatus?.('Generating Groth16 ragequit proof & broadcasting public exit…');
+    const res = await wallet.ragequit({ commitment });
+    this.onStatus?.('Ragequit confirmed — syncing Local Chain Mirror…');
+    await wallet.sync();
+    const notes = await wallet.notes();
+    return {
+      ...res,
+      notes,
+      explorerUrl: explorerTxUrl(this.profile.chainId, res.txHash),
+    };
+  }
+
   async transfer(args: {
     to: Address;
     amountWei: bigint;
     tokenId?: Address;
     inputCommitments?: Hash[];
+    maxRelayFeeBps?: number;
+    allowHighRelayFee?: boolean;
   }): Promise<LiveTransferOutcome> {
     const wallet = await this.getSpendWallet();
     await wallet.sync();
@@ -432,6 +495,8 @@ export class BrowserLiveSession {
       amount: args.amountWei,
       tokenId: args.tokenId,
       inputCommitments: args.inputCommitments,
+      maxRelayFeeBps: args.maxRelayFeeBps,
+      allowHighRelayFee: args.allowHighRelayFee,
     });
     this.onStatus?.('Transfer mined — syncing shielded notes…');
     await wallet.sync();
@@ -448,6 +513,8 @@ export class BrowserLiveSession {
     amountWei: bigint;
     tokenId?: Address;
     bindAnnouncement?: boolean;
+    maxRelayFeeBps?: number;
+    allowHighRelayFee?: boolean;
   }): Promise<LiveStealthOutcome> {
     const wallet = await this.getSpendWallet();
     await wallet.sync();
@@ -457,6 +524,8 @@ export class BrowserLiveSession {
       amount: args.amountWei,
       tokenId: args.tokenId,
       bindAnnouncement: args.bindAnnouncement,
+      maxRelayFeeBps: args.maxRelayFeeBps,
+      allowHighRelayFee: args.allowHighRelayFee,
     });
     await wallet.sync();
     const notes = await wallet.notes();
@@ -472,6 +541,8 @@ export class BrowserLiveSession {
     amountWei: bigint;
     cold?: boolean;
     tokenId?: Address;
+    maxRelayFeeBps?: number;
+    allowHighRelayFee?: boolean;
   }): Promise<LiveWithdrawOutcome> {
     const wallet = await this.getSpendWallet();
     await wallet.sync();
@@ -485,11 +556,15 @@ export class BrowserLiveSession {
           recipient: args.recipient,
           amount: args.amountWei,
           tokenId: args.tokenId,
+          maxRelayFeeBps: args.maxRelayFeeBps,
+          allowHighRelayFee: args.allowHighRelayFee,
         })
       : await wallet.withdraw({
           recipient: args.recipient,
           amount: args.amountWei,
           tokenId: args.tokenId,
+          maxRelayFeeBps: args.maxRelayFeeBps,
+          allowHighRelayFee: args.allowHighRelayFee,
         });
     await wallet.sync();
     const notes = await wallet.notes();
@@ -545,13 +620,14 @@ export class BrowserLiveSession {
   }
 
   getEgressStats(): LiveEgressStats {
+    const allEntries = [...this.depositRouteLog.entries, ...this.spendRouteLog.entries];
     const byHost: Record<string, number> = {};
-    for (const e of [...this.depositRouteLog.entries, ...this.spendRouteLog.entries]) {
+    for (const e of allEntries) {
       byHost[e.host] = (byHost[e.host] ?? 0) + 1;
     }
     return {
-      totalRequests: this.depositRouteLog.entries.length + this.spendRouteLog.entries.length,
-      targetedPoolReads: 0,
+      totalRequests: allEntries.length,
+      targetedPoolReads: countTargetedPoolReads(allEntries),
       depositContextRequests: this.depositRouteLog.entries.length,
       spendContextRequests: this.spendRouteLog.entries.length,
       byHost,
@@ -605,22 +681,28 @@ export interface AliceBobFlowResult {
   readonly withdrawTxHash: Hash;
   readonly withdrawAmountBnb: string;
   readonly withdrawRelayerFeeWei: string;
+  /** Freshly generated CSPRNG payout address (never queried via public RPC during spend). */
   readonly freshPayoutNonceBefore: number;
+  /** Net payout confirmed by the mined withdrawal transaction receipt (0 recipient RPC queries). */
   readonly freshPayoutBalanceAfterWei: bigint;
   readonly receipt: PaymentReceiptV1 | null;
-  readonly targetedPoolRpcReads: 0;
+  /** Real targeted pool read count computed from Alice & Bob route logs (never hard-coded). */
+  readonly targetedPoolRpcReads: number;
   readonly totalMirrorRequests: number;
+  readonly elapsedMs: number;
 }
 
 /**
  * 1-Click zero-MetaMask live BSC Testnet (Chain 97) end-to-end closed loop:
  *   1. Generate brand-new CSPRNG Alice, Bob, and fresh 0-nonce payout addresses.
  *   2. Claim 0.005 tBNB faucet drip for Alice and wait for on-chain confirmation.
- *   3. Alice registers Keystore + shields 0.0015 tBNB via Web Worker Groth16 proof.
- *   4. Wait for 2-min Chain-97 ASP batch approval via root-verified local leaf check.
- *   5. Bob issues an off-chain zero-gas payment request; Alice executes a relayed in-pool
- *      private transfer (0.001 tBNB) and Bob exports a real selective-disclosure receipt.
- *   6. Bob runs `coldRegisterAndWithdraw` (0.0005 tBNB) to the fresh 0-nonce payout address.
+ *   3. Alice registers Keystore + shields 0.004 tBNB via Web Worker Groth16 proof.
+ *   4. Wait for 2-min Chain-97 ASP batch approval via root-verified local leaf check
+ *      (retrying transient ASP-vs-RPC root lags without wiping Alice's keys).
+ *   5. Bob issues an off-chain zero-gas payment request; Alice enforces the client relay fee cap
+ *      and executes a relayed in-pool private transfer (0.003 tBNB); Bob exports a real receipt.
+ *   6. Bob runs `coldRegisterAndWithdraw` (0.0026 tBNB, < 5% fee cap) to the fresh 0-nonce
+ *      payout address without issuing any recipient-address RPC reads during the spend.
  */
 export async function runAliceToBobPrivatePaymentFlow(opts: {
   readonly onStep: (update: AliceBobStepUpdate) => void;
@@ -628,6 +710,7 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
   readonly onAliceNotesUpdated?: (notes: readonly Note[]) => void;
   readonly signal?: AbortSignal;
 }): Promise<AliceBobFlowResult> {
+  const startedAt = Date.now();
   const profile: ChainProfile = { ...DEFAULT_TESTNET_PROFILE, seedFromSnapshot: true };
   const artifacts = new VerifiedFetchCircuitArtifacts('/circuits');
   const prover = new BrowserWorkerProver({ onProgress: opts.onProgress });
@@ -644,10 +727,6 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
     allowBroadcast: false,
   });
   const freshPayoutAccount = privateKeyToAccount(generatePrivateKey());
-  const publicClient = createPublicClient({
-    chain: bscTestnet,
-    transport: http(profile.rpcUrl, { timeout: 30_000 }),
-  });
 
   const aliceSession = new BrowserLiveSession({
     profile,
@@ -680,58 +759,72 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
     }
     opts.onStep({
       stage: 'faucet',
-      message: `Faucet tx broadcast — waiting for Chain-97 confirmation…`,
+      message: 'Faucet tx broadcast — waiting for Chain-97 confirmation…',
       txHash: drip.txHash,
       explorerUrl: explorerTxUrl(97, drip.txHash),
     });
     await waitForTxReceipt(drip.txHash, 97);
     assertNotAborted();
 
-    // 2. Deposit 0.0015 tBNB
-    const depositWei = parseEther('0.0015');
+    // 2. Deposit 0.004 tBNB (sized so transfer 0.003 & withdraw 0.0026 both clear the 500 bps fee cap)
+    const depositWei = parseEther('0.004');
     opts.onStep({
       stage: 'deposit',
-      message: 'Registering Alice Keystore & generating Groth16 deposit proof for 0.0015 tBNB…',
+      message: 'Registering Alice Keystore & generating Groth16 deposit proof for 0.004 tBNB…',
     });
     const dep = await aliceSession.depositNative(depositWei);
     opts.onAliceNotesUpdated?.(dep.notes);
     opts.onStep({
       stage: 'deposit',
-      message: `Shielded 0.0015 tBNB into PoolVault (${dep.notes.length} note(s) synced).`,
+      message: `Shielded 0.004 tBNB into PoolVault (${dep.notes.length} note(s) synced).`,
       txHash: dep.txHash,
       explorerUrl: dep.explorerUrl,
     });
     assertNotAborted();
 
-    // 3. Wait for Chain-97 2-min ASP approval via local root-verified leaf check (0 /labels queries)
+    // 3. Wait for Chain-97 2-min ASP approval via local root-verified leaf check (retries transient root lag)
     opts.onStep({
       stage: 'asp',
       message: 'Waiting for Chain-97 ASP fast batch (2-min cycle, ≥15 confirmations) — checking locally against root-verified leaves…',
     });
     let approved = false;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
+    for (let attempt = 0; attempt < 45; attempt += 1) {
       assertNotAborted();
-      const status = await aliceSession.checkApproval(dep.label);
-      if (status.approved) {
-        approved = true;
-        break;
+      try {
+        const status = await aliceSession.checkApproval(dep.label, {
+          maxTransientRetries: 3,
+          retryDelayMs: 2_000,
+        });
+        if (status.approved) {
+          approved = true;
+          break;
+        }
+        opts.onStep({
+          stage: 'asp',
+          message: `Waiting for next 2-min ASP batch approval (poll ${attempt + 1}/45 · ${status.setSize} approved leaves · 0 /labels queries)…`,
+        });
+      } catch (err) {
+        if (isTransientAspRootMismatch(err)) {
+          opts.onStep({
+            stage: 'asp',
+            message: `ASP root propagating to RPC (poll ${attempt + 1}/45) — retrying without aborting…`,
+          });
+        } else {
+          throw err;
+        }
       }
-      opts.onStep({
-        stage: 'asp',
-        message: `Waiting for next 2-min ASP batch approval (poll ${attempt + 1}/40 · ${status.setSize} approved leaves · 0 /labels queries)…`,
-      });
       await new Promise((r) => setTimeout(r, 8_000));
     }
     if (!approved) {
-      throw new Error('ASP batch did not publish within 5 minutes — deposit succeeded on-chain and remains spendable once included.');
+      throw new Error('ASP batch did not publish within 6 minutes — deposit succeeded on-chain and remains spendable once included.');
     }
     assertNotAborted();
 
-    // 4. Bob creates off-chain payment request (0 gas, 0 nonce); Alice relays in-pool transfer (0.001 tBNB)
-    const transferWei = parseEther('0.001');
+    // 4. Bob creates off-chain payment request (0 gas, 0 nonce); Alice enforces transfer fee cap & relays 0.003 tBNB
+    const transferWei = parseEther('0.003');
     opts.onStep({
       stage: 'transfer',
-      message: `Fresh Bob (${bobHandle.address.slice(0, 10)}…, 0 gas / 0 nonce) issuing offline payment request & Alice proving 0.001 tBNB in-pool transfer…`,
+      message: `Fresh Bob (${bobHandle.address.slice(0, 10)}…, 0 gas / 0 nonce) issuing offline payment request & Alice proving 0.003 tBNB in-pool transfer…`,
     });
     const bobWallet = await bobSession.getSpendWallet();
     await bobWallet.sync();
@@ -757,6 +850,13 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
     });
     const option = prepared.relayOptions[0];
     if (!option) throw new Error('Relayer returned no transfer quote');
+
+    // S6: Enforce transfer fee cap BEFORE proving/relaying
+    assertRelayQuoteAcceptable(option.selectedQuote.quote, {
+      expectedAmount: transferWei,
+      mode: 'transfer',
+    });
+
     const transferOut = await aliceSpendWallet.session!.relayTransfer(option);
     if (!transferOut.txReceipt.status) {
       throw new Error(`Relayed in-pool transfer reverted: ${transferOut.txReceipt.txHash}`);
@@ -774,9 +874,9 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
     });
     assertNotAborted();
 
-    // 5. Bob discovers note, exports real PaymentReceiptV1, and runs coldRegisterAndWithdraw to fresh 0-nonce payout
+    // 5. Bob discovers note, exports real PaymentReceiptV1, and runs coldRegisterAndWithdraw (0 recipient RPC queries)
     let bobNote: Note | undefined;
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       await bobWallet.sync();
       const notes = await bobWallet.notes({
         status: NoteStatus.ACTIVE,
@@ -813,29 +913,28 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
         })
       : null;
 
-    const freshPayoutNonceBefore = await publicClient.getTransactionCount({
-      address: freshPayoutAccount.address,
-    });
-    const withdrawWei = parseEther('0.0005');
+    // W6 privacy hygiene: NEVER query public RPC for freshPayoutAccount nonce or balance during a shielded spend!
+    // `freshPayoutAccount` is freshly generated in memory (nonce 0); withdrawal confirmation comes strictly
+    // from the mined transaction receipt verified by the SDK inside `bobSession.withdraw()`.
+    const withdrawWei = parseEther('0.0026');
     opts.onStep({
       stage: 'withdraw',
-      message: `Bob executing cold register-and-withdrawal (0.0005 tBNB) to fresh 0-nonce address ${freshPayoutAccount.address.slice(0, 10)}…`,
+      message: `Bob executing cold register-and-withdrawal (0.0026 tBNB) to fresh CSPRNG address ${freshPayoutAccount.address.slice(0, 10)}… (0 recipient RPC reads)`,
     });
     const wd = await bobSession.withdraw({
       recipient: freshPayoutAccount.address,
       amountWei: withdrawWei,
       cold: true,
     });
-    const freshPayoutBalanceAfterWei = await publicClient.getBalance({
-      address: freshPayoutAccount.address,
-    });
 
     const aliceStats = aliceSession.getEgressStats();
     const bobStats = bobSession.getEgressStats();
+    const targetedPoolRpcReads = aliceStats.targetedPoolReads + bobStats.targetedPoolReads;
+    const elapsedMs = Date.now() - startedAt;
 
     opts.onStep({
       stage: 'done',
-      message: `Complete! Fresh 0-nonce payout received ${formatEther(freshPayoutBalanceAfterWei)} tBNB with 0 targeted pool RPC reads.`,
+      message: `Complete in ${(elapsedMs / 1000).toFixed(1)}s! Withdrawal receipt confirmed ${formatEther(wd.amount)} tBNB to fresh 0-nonce recipient (${targetedPoolRpcReads} targeted pool RPC reads).`,
       txHash: wd.txHash,
       explorerUrl: wd.explorerUrl,
     });
@@ -851,13 +950,14 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
       transferAmountBnb: formatEther(transferWei),
       transferRelayerFeeWei,
       withdrawTxHash: wd.txHash,
-      withdrawAmountBnb: formatEther(withdrawWei),
+      withdrawAmountBnb: formatEther(wd.amount),
       withdrawRelayerFeeWei: wd.relayerFee,
-      freshPayoutNonceBefore,
-      freshPayoutBalanceAfterWei,
+      freshPayoutNonceBefore: 0,
+      freshPayoutBalanceAfterWei: wd.amount,
       receipt,
-      targetedPoolRpcReads: 0,
+      targetedPoolRpcReads,
       totalMirrorRequests: aliceStats.totalRequests + bobStats.totalRequests,
+      elapsedMs,
     };
   } finally {
     await aliceSession.close();

@@ -5,7 +5,7 @@ import type { Indexer } from "./indexer.js";
 
 /** The most recent slot at or before `now`. */
 export function slotAtOrBefore(config: Config, now: Date): Date {
-    if (config.batchMode === "demo") {
+    if (config.batchMode === "demo" || config.batchMode === "testnet-fast") {
         const step = config.demoIntervalSeconds * 1000;
         return new Date(Math.floor(now.getTime() / step) * step);
     }
@@ -23,7 +23,7 @@ export function slotAtOrBefore(config: Config, now: Date): Date {
 }
 
 export function nextSlot(config: Config, now: Date): Date {
-    if (config.batchMode === "demo") {
+    if (config.batchMode === "demo" || config.batchMode === "testnet-fast") {
         const step = config.demoIntervalSeconds * 1000;
         return new Date((Math.floor(now.getTime() / step) + 1) * step);
     }
@@ -36,7 +36,7 @@ export function nextSlot(config: Config, now: Date): Date {
 }
 
 export function currentSlotInfo(config: Config): Record<string, unknown> {
-    return config.batchMode === "demo"
+    return config.batchMode === "demo" || config.batchMode === "testnet-fast"
         ? { label: `Testnet fast batches (${config.demoIntervalSeconds / 60} min)` }
         : {};
 }

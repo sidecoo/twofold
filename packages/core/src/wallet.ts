@@ -36,7 +36,11 @@ import {
 } from '../../chain-mirror/src/index.js';
 import type { ContextRole, TunnelContext } from '../../nym-transport/src/index.browser.ts';
 
-import { checkLocalApprovalStatus, type LocalApprovalResult } from './approval.ts';
+import {
+  checkLocalApprovalStatus,
+  checkLocalApprovalStatusWithRetry,
+  type LocalApprovalResult,
+} from './approval.ts';
 import {
   checkPr10RelayCall,
   decodePayoutData,
@@ -152,7 +156,7 @@ export function assertRelayQuoteAcceptable(
   quote: RelayerQuoteLike,
   params: {
     readonly expectedAmount: bigint;
-    readonly mode: 'gross' | 'net' | 'gross-or-net' | 'swap';
+    readonly mode: 'gross' | 'net' | 'gross-or-net' | 'swap' | 'transfer';
     readonly maxRelayFeeBps?: number;
     readonly defaultMaxRelayFeeBps?: number;
     readonly allowHighRelayFee?: boolean;
@@ -160,7 +164,7 @@ export function assertRelayQuoteAcceptable(
 ): { readonly feeAmount: bigint; readonly amountSent: bigint } {
   const { expectedAmount, mode } = params;
   if (expectedAmount <= 0n) {
-    throw new RelayQuoteError(`withdrawal amount must be positive, got ${expectedAmount}`);
+    throw new RelayQuoteError(`relayed amount must be positive, got ${expectedAmount}`);
   }
 
   const effectiveBps = resolveMaxRelayFeeBps(
@@ -181,7 +185,7 @@ export function assertRelayQuoteAcceptable(
 
   if (feeAmount >= expectedAmount) {
     throw new RelayQuoteError(
-      `relayer fee (${feeAmount}) must be strictly less than withdrawal amount (${expectedAmount})`,
+      `relayer fee (${feeAmount}) must be strictly less than relayed amount (${expectedAmount})`,
     );
   }
 
@@ -192,6 +196,10 @@ export function assertRelayQuoteAcceptable(
     );
   }
 
+  if (mode === 'transfer' && (quote.amountSent === undefined || quote.amountSent === '')) {
+    return { feeAmount, amountSent: expectedAmount + feeAmount };
+  }
+
   const amountSent =
     mode === 'swap' && (quote.amountSent === undefined || quote.amountSent === '')
       ? expectedAmount + feeAmount
@@ -199,7 +207,7 @@ export function assertRelayQuoteAcceptable(
   const expectedAmountSent =
     mode === 'gross'
       ? expectedAmount
-      : mode === 'gross-or-net'
+      : mode === 'gross-or-net' || mode === 'transfer'
         ? amountSent === expectedAmount
           ? expectedAmount
           : expectedAmount + feeAmount
@@ -797,11 +805,24 @@ export class TwofoldWallet {
    * Accepts either a note commitment (looked up in local notes) or a deposit label hex directly.
    * Never calls `GET /labels/:n/status`.
    */
-  async approvalStatus(commitmentOrLabel: Hex): Promise<LocalApprovalResult> {
+  async approvalStatus(
+    commitmentOrLabel: Hex,
+    opts?: { maxTransientRetries?: number; retryDelayMs?: number },
+  ): Promise<LocalApprovalResult> {
     const { rawAsp, rpc, session } = this.assertWritable('approvalStatus', 'any-writable');
     const allNotes = (await session.exportAccount()).notes as Note[];
     const matched = allNotes.find((n) => n.commitment.toLowerCase() === commitmentOrLabel.toLowerCase());
     const label = (matched ? matched.label : commitmentOrLabel) as Hex;
+    if (opts?.maxTransientRetries !== undefined && opts.maxTransientRetries > 0) {
+      return checkLocalApprovalStatusWithRetry({
+        label,
+        asp: rawAsp,
+        rpc,
+        aspRegistryAddress: this.profile.deployment.aspRegistry,
+        maxTransientRetries: opts.maxTransientRetries,
+        retryDelayMs: opts.retryDelayMs,
+      });
+    }
     return checkLocalApprovalStatus({
       label,
       asp: rawAsp,
@@ -1060,6 +1081,8 @@ export class TwofoldWallet {
     amount: bigint;
     tokenId?: Address;
     inputCommitments?: Hash[];
+    maxRelayFeeBps?: number;
+    allowHighRelayFee?: boolean;
   }): Promise<TransferResult> {
     const { session } = this.assertWritable('transfer', 'spend');
     await this.assertExitIsolation();
@@ -1074,6 +1097,15 @@ export class TwofoldWallet {
     });
     const option = prepared.relayOptions[0];
     if (!option) throw new TwofoldCoreError('relayer returned no transfer quote');
+
+    // S6: enforce client-side transfer relay fee cap BEFORE proving/relaying.
+    assertRelayQuoteAcceptable(option.selectedQuote.quote, {
+      expectedAmount: args.amount,
+      mode: 'transfer',
+      maxRelayFeeBps: args.maxRelayFeeBps,
+      defaultMaxRelayFeeBps: this.defaultMaxRelayFeeBps ?? DEFAULT_MAX_RELAY_FEE_BPS,
+      allowHighRelayFee: args.allowHighRelayFee,
+    });
 
     const result = await session.relayTransfer(option);
     if (!result.txReceipt.status) {
@@ -1297,6 +1329,8 @@ export class TwofoldWallet {
     opts: {
       inputCommitments?: Hash[];
       onConfirmRecipient?: (verified: VerifiedPaymentRequest) => boolean | Promise<boolean>;
+      maxRelayFeeBps?: number;
+      allowHighRelayFee?: boolean;
     } = {},
   ): Promise<TransferResult & { verified: VerifiedPaymentRequest }> {
     const { session } = this.assertWritable('paySignedPaymentRequest', 'spend');
@@ -1319,6 +1353,15 @@ export class TwofoldWallet {
     if (!option) {
       throw new TwofoldCoreError('relayer returned no quote for payment request fulfillment');
     }
+
+    // S6: enforce client-side transfer relay fee cap BEFORE proving/relaying.
+    assertRelayQuoteAcceptable(option.selectedQuote.quote, {
+      expectedAmount: verified.amount,
+      mode: 'transfer',
+      maxRelayFeeBps: opts.maxRelayFeeBps,
+      defaultMaxRelayFeeBps: this.defaultMaxRelayFeeBps ?? DEFAULT_MAX_RELAY_FEE_BPS,
+      allowHighRelayFee: opts.allowHighRelayFee,
+    });
 
     const result = await session.relayTransfer(option);
     if (!result.txReceipt.status) {

@@ -1,13 +1,53 @@
 import {
+  DENIED_SELECTORS,
   createEgressPolicy,
   type ContextRole,
   type EgressPolicy,
   type EgressPolicyOptions,
+  type RouteLogEntry,
 } from '../../nym-transport/src/index.browser.ts';
 import type { ChainProfile } from './profiles.ts';
+import { LOCAL_YIELD_SELECTORS } from './yield-math.ts';
 
 function hostOf(url: string): string {
   return new URL(url).hostname;
+}
+
+/**
+ * Complete set of targeted shielded-pool / keystore / amount-bearing yield RPC selectors
+ * that must never leave the device in strict wallet mode.
+ */
+export const TARGETED_POOL_SELECTORS: ReadonlySet<string> = new Set<string>([
+  ...DENIED_SELECTORS,
+  ...LOCAL_YIELD_SELECTORS,
+  '0xdd62ed3e', // ERC-20 allowance(owner, spender)
+  '0x70a08231', // ERC-20 balanceOf(owner) when called through a shielded pool context
+]);
+
+/**
+ * Computes the true count of targeted shielded-pool RPC or ASP `/labels/:id/status` leaks
+ * observed in a `RouteLogEntry[]` list (never a hard-coded zero).
+ */
+export function countTargetedPoolReads(entries: readonly RouteLogEntry[]): number {
+  let leaks = 0;
+  for (const e of entries) {
+    if (/\/labels\/[^/]+\/status(?:\/|$)/i.test(e.pathClass)) {
+      leaks += 1;
+      continue;
+    }
+    if (e.kind === 'rpc') {
+      const sel = e.rpcSelector?.toLowerCase();
+      if (sel && TARGETED_POOL_SELECTORS.has(sel)) {
+        leaks += 1;
+        continue;
+      }
+      if (e.rpcMethod === 'eth_getBalance' && e.ctx === 'spend') {
+        leaks += 1;
+        continue;
+      }
+    }
+  }
+  return leaks;
 }
 
 /**

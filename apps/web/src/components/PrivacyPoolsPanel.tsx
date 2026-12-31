@@ -3,6 +3,7 @@ import type { Address, Hex } from 'viem';
 import {
   BSC_MAINNET_PPUSDT_YIELD,
   BSC_MAINNET_READONLY_PROFILE,
+  CHAIN97_REGISTERED_RECIPIENT,
   DEFAULT_TESTNET_PROFILE,
   DEMO_RECIPIENT_ACCOUNT,
   DEMO_RECIPIENT_VIEWING_KEY,
@@ -14,6 +15,7 @@ import {
   buildSampleComplianceReceipt,
   checkLabelReuseForRecipient,
   computeAnnouncementHash,
+  computeApprovalLeaf,
   computeLocalYieldQuote,
   countDistinctLabels,
   createChain97MockSwapQuoteProvider,
@@ -125,6 +127,35 @@ function normalizeFieldDecimal(raw: string): string | null {
   }
 }
 
+/**
+ * Matches a user-supplied deposit label against ASP LeanIMT leaves by computing
+ * `Poseidon([label])` first (W5 fix), while also accepting a pre-computed leaf hash directly.
+ */
+async function matchAspLabelOrLeaf(
+  rawInput: string,
+  leafSet: ReadonlySet<string>,
+): Promise<{ valid: boolean; approved: boolean; matchedLeafDec: string | null; computedLeafDec: string | null }> {
+  const rawDec = normalizeFieldDecimal(rawInput);
+  if (!rawDec) {
+    return { valid: false, approved: false, matchedLeafDec: null, computedLeafDec: null };
+  }
+  const labelHex = `0x${BigInt(rawDec).toString(16)}` as Hex;
+  let computedLeafDec: string | null = null;
+  try {
+    const computed = await computeApprovalLeaf(labelHex);
+    computedLeafDec = computed.toString(10);
+  } catch {
+    /* fallback to raw match if Poseidon unavailable */
+  }
+  if (computedLeafDec && leafSet.has(computedLeafDec)) {
+    return { valid: true, approved: true, matchedLeafDec: computedLeafDec, computedLeafDec };
+  }
+  if (leafSet.has(rawDec)) {
+    return { valid: true, approved: true, matchedLeafDec: rawDec, computedLeafDec };
+  }
+  return { valid: true, approved: false, matchedLeafDec: null, computedLeafDec };
+}
+
 function formatBatchCadence(aspStatus: LiveAspStatus | null): string {
   if (aspStatus?.batchLabel) return aspStatus.batchLabel;
   if (aspStatus?.batchIntervalSeconds && aspStatus.batchIntervalSeconds < 3600) {
@@ -195,7 +226,7 @@ export function PrivacyPoolsPanel({
   const [syncBusy, setSyncBusy] = useState(false);
   const [txBusy, setTxBusy] = useState<string | null>(null);
 
-  // 1-Click 90-Second Alice -> Bob Live Chain-97 Flow State
+  // 1-Click Live Chain-97 Alice -> Bob Flow State
   const [abRunning, setAbRunning] = useState(false);
   const [abSteps, setAbSteps] = useState<AliceBobStepUpdate[]>([]);
   const [abResult, setAbResult] = useState<AliceBobFlowResult | null>(null);
@@ -269,11 +300,16 @@ export function PrivacyPoolsPanel({
         setWalletKind('ephemeral');
         setWalletAddress(s.address);
         setPublicBalances({ native: '0.0000', secondary: '0.0000', secondarySymbol: 'mUSD' });
+      } else {
+        // W9 fix: restore active Chain-97 address after Testnet -> Mainnet -> Testnet toggle
+        setWalletKind(sessionRef.current.kind);
+        setWalletAddress(sessionRef.current.address);
       }
-      setDepositAmount('0.0015');
-      setTransferAmount('0.001');
-      setSwapAmount('0.0008');
-      setWithdrawAmount('0.0005');
+      setDepositAmount('0.004');
+      setTransferAmount('0.003');
+      setSwapAmount('0.0026');
+      setWithdrawAmount('0.0026');
+      setTransferRecipient(CHAIN97_REGISTERED_RECIPIENT);
       void Promise.all([
         fetchLiveAspStatus().then((res) => {
           if (!cancelled) setAspStatus(res);
@@ -293,6 +329,10 @@ export function PrivacyPoolsPanel({
         setWalletAddress(null);
         setLiveNotes([]);
         setPublicBalances({ native: '0.0000', secondary: '0.0000', secondarySymbol: 'USDT' });
+      } else {
+        setMainnetConnected(true);
+        setWalletKind(sessionRef.current.kind);
+        setWalletAddress(sessionRef.current.address);
       }
       void fetchLiveRelayerStatus(BSC_MAINNET_READONLY_PROFILE.relayerUrl, 56).then((res) => {
         if (!cancelled) setRelayerStatus(res);
@@ -313,15 +353,21 @@ export function PrivacyPoolsPanel({
   const handleConnectMetaMask = async (targetChainId: 56 | 97) => {
     setWalletNotice(null);
     try {
-      void liveEngineRef.current?.close();
-      sessionRef.current?.wipe();
+      // W9 fix: connect MetaMask BEFORE tearing down the existing ephemeral session so cancelling preserves it.
       const s = await connectMetaMaskBrowserSession({ chainId: targetChainId, onProgress: setProving });
+      const prevEngine = liveEngineRef.current;
+      const prevSession = sessionRef.current;
       sessionRef.current = s;
       attachLiveEngine(s);
+      void prevEngine?.close();
+      prevSession?.wipe();
       setWalletKind('metamask');
       setWalletChainId(targetChainId);
       setWalletAddress(s.address);
       setMainnetConnected(targetChainId === 56);
+      if (targetChainId === 56) {
+        setTransferRecipient(s.address);
+      }
       setLiveNotes([]);
       setLiveShapeRecords([]);
       const bals = await readPublicWalletBalances(s.address, targetChainId).catch(() => ({
@@ -429,7 +475,7 @@ export function PrivacyPoolsPanel({
           setPublicBalances({ native: bals.native, secondary: bals.secondaryToken, secondarySymbol: bals.secondarySymbol });
         }
         setWalletNotice(
-          `Confirmed! Received ${dripBnb} tBNB on Chain 97 (tx ${res.txHash}). Ready to shield 0.0015 tBNB.`,
+          `Confirmed! Received ${dripBnb} tBNB on Chain 97 (tx ${res.txHash}). Ready to shield 0.004 tBNB.`,
         );
       } else {
         setWalletNotice(`Faucet unavailable: ${res.error ?? 'Unknown error'}`);
@@ -439,7 +485,7 @@ export function PrivacyPoolsPanel({
     }
   };
 
-  // 1-Click 90-Second Alice -> Bob Live Chain-97 Payment Closed Loop
+  // 1-Click Live Chain-97 Alice -> Bob Payment Closed Loop
   const handleRunAliceToBob = async () => {
     if (abRunning) return;
     if (mode !== 'bsc-testnet-live' && onSelectMode) {
@@ -496,7 +542,7 @@ export function PrivacyPoolsPanel({
 
   // Flow 1: Deposit & Shield + ASP Check
   const [depositMode, setDepositMode] = useState<'native' | 'yield'>('native');
-  const [depositAmount, setDepositAmount] = useState('0.0015');
+  const [depositAmount, setDepositAmount] = useState('0.004');
   const [mainnetSafetyAck, setMainnetSafetyAck] = useState(false);
   const [depositLog, setDepositLog] = useState<{ text: string; txHash?: Hex; explorerUrl?: string; ok: boolean } | null>(null);
   const labelUserEditedRef = useRef(false);
@@ -517,37 +563,51 @@ export function PrivacyPoolsPanel({
   });
 
   useEffect(() => {
-    if (mode === 'bsc-testnet-live' && aspStatus?.online && aspStatus.leaves.length > 0) {
-      const firstHex = formatFieldHex(aspStatus.leaves[0]);
-      if (!labelUserEditedRef.current) {
-        setLabelInput(firstHex);
+    let cancelled = false;
+    async function syncApprovalPreview() {
+      if (mode === 'bsc-testnet-live' && aspStatus?.online && aspStatus.leaves.length > 0) {
+        const firstHex = formatFieldHex(aspStatus.leaves[0]);
+        if (!labelUserEditedRef.current) {
+          setLabelInput(firstHex);
+        }
+        const leafSet = new Set(
+          aspStatus.leaves.map((l) => normalizeFieldDecimal(l)).filter((v): v is string => v !== null),
+        );
+        const match = await matchAspLabelOrLeaf(labelUserEditedRef.current ? labelInput : firstHex, leafSet);
+        if (cancelled) return;
+        setApprovalResult({
+          checked: true,
+          approved: match.approved,
+          leaf:
+            match.approved && match.matchedLeafDec
+              ? match.matchedLeafDec
+              : `Not present in live Chain-97 LeanIMT leaf set (${leafSet.size} approved leaves${match.computedLeafDec ? ` · Poseidon([label])=${match.computedLeafDec.slice(0, 18)}…` : ''})`,
+          onchainRoot: formatFieldHex(aspStatus.root),
+          setSize: leafSet.size,
+        });
+      } else if (mode === 'fork-evidence') {
+        if (!labelUserEditedRef.current) {
+          setLabelInput(RECORDED_I1_ASP_LEAF_HEX);
+        }
+        const leafSet = new Set([RECORDED_I1_ASP_LEAF_DEC]);
+        const match = await matchAspLabelOrLeaf(
+          labelUserEditedRef.current ? labelInput : RECORDED_I1_ASP_LEAF_HEX,
+          leafSet,
+        );
+        if (cancelled) return;
+        setApprovalResult({
+          checked: true,
+          approved: match.approved,
+          leaf: match.approved ? RECORDED_I1_ASP_LEAF_DEC : 'Not present in recorded I1 LeanIMT leaf set',
+          onchainRoot: RECORDED_I1_ASP_ROOT_HEX,
+          setSize: 1,
+        });
       }
-      const targetDec = normalizeFieldDecimal(labelUserEditedRef.current ? labelInput : firstHex);
-      const leafSet = new Set(
-        aspStatus.leaves.map((l) => normalizeFieldDecimal(l)).filter((v): v is string => v !== null),
-      );
-      const matched = targetDec !== null && leafSet.has(targetDec);
-      setApprovalResult({
-        checked: true,
-        approved: matched,
-        leaf: matched && targetDec ? targetDec : `Not present in live Chain-97 LeanIMT leaf set (${leafSet.size} approved leaves)`,
-        onchainRoot: formatFieldHex(aspStatus.root),
-        setSize: leafSet.size,
-      });
-    } else if (mode === 'fork-evidence') {
-      if (!labelUserEditedRef.current) {
-        setLabelInput(RECORDED_I1_ASP_LEAF_HEX);
-      }
-      const targetDec = normalizeFieldDecimal(labelUserEditedRef.current ? labelInput : RECORDED_I1_ASP_LEAF_HEX);
-      const matched = targetDec === RECORDED_I1_ASP_LEAF_DEC;
-      setApprovalResult({
-        checked: true,
-        approved: matched,
-        leaf: matched ? RECORDED_I1_ASP_LEAF_DEC : 'Not present in recorded I1 LeanIMT leaf set',
-        onchainRoot: RECORDED_I1_ASP_ROOT_HEX,
-        setSize: 1,
-      });
     }
+    void syncApprovalPreview();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, aspStatus]);
 
@@ -642,8 +702,10 @@ export function PrivacyPoolsPanel({
   };
 
   // Flow 2: Private Send & Stealth (Transfer + Stealth PR #10 + EIP-712 Invoice)
-  const [transferAmount, setTransferAmount] = useState('0.001');
-  const [transferRecipient, setTransferRecipient] = useState<string>(() => freshRecipient.address);
+  // P0-5 / W3 fix: default Flow 2 recipient to a Keystore-registered Chain-97 Bob address
+  // instead of an unregistered random address (which SDK rejects with RecipientViewingKeyUnregistered).
+  const [transferAmount, setTransferAmount] = useState('0.003');
+  const [transferRecipient, setTransferRecipient] = useState<string>(CHAIN97_REGISTERED_RECIPIENT);
   const [liveShapeRecords, setLiveShapeRecords] = useState<SpendShapeRecord[]>([]);
   const [forkShapeRecords, setForkShapeRecords] = useState<SpendShapeRecord[]>([...FORK_E2E_SUMMARY.initialShapes]);
   const shapeRecords = mode === 'fork-evidence' ? forkShapeRecords : liveShapeRecords;
@@ -688,7 +750,6 @@ export function PrivacyPoolsPanel({
   const handleRegenerateRandomBob = () => {
     const next = generateFreshSessionRecipient();
     setFreshRecipient(next);
-    setTransferRecipient(next.address);
     setStealthUri(next.stealthMetaUri);
     setWithdrawRecipient(next.payoutAddress);
     setSwapRecipient(next.payoutAddress);
@@ -696,7 +757,7 @@ export function PrivacyPoolsPanel({
 
   // Flow 3: Swap & Yield (RelaySwaps + ppUSDT Aave v3 preview)
   const [swapInputKind, setSwapInputKind] = useState<'native' | 'yield-unwrap'>('native');
-  const [swapAmount, setSwapAmount] = useState('0.0008');
+  const [swapAmount, setSwapAmount] = useState('0.0026');
   const [swapRecipient, setSwapRecipient] = useState<string>(() => freshRecipient.payoutAddress);
   const [swapFullAck, setSwapFullAck] = useState(false);
   const [swapQuoteExpiresAt, setSwapQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
@@ -719,13 +780,18 @@ export function PrivacyPoolsPanel({
   const swapQuoteRemainingSec = Math.max(0, Math.floor((swapQuoteExpiresAt - nowMs) / 1000));
 
   // Flow 4: Withdraw & 5-Guard Privacy Shield + Snapshot k_eff Monitor
-  const [withdrawKind, setWithdrawKind] = useState<'standard' | 'cold'>('cold');
-  const [withdrawAmount, setWithdrawAmount] = useState('0.0005');
+  // P0-5 / W3 fix: default to 'standard' (relayWithdraw) because Flow 1 deposit registers Keystore;
+  // SDK refuses registerAndWithdraw ('cold') once an account is already registered.
+  const [withdrawKind, setWithdrawKind] = useState<'standard' | 'cold'>('standard');
+  const [withdrawAmount, setWithdrawAmount] = useState('0.0026');
   const [withdrawRecipient, setWithdrawRecipient] = useState<string>(() => freshRecipient.payoutAddress);
   const [exactRecipientPayout, setExactRecipientPayout] = useState(true);
   const [withdrawFullAck, setWithdrawFullAck] = useState(false);
   const [withdrawQuoteExpiresAt, setWithdrawQuoteExpiresAt] = useState<number>(() => Date.now() + 120_000);
   const [withdrawSummary, setWithdrawSummary] = useState<{ text: string; txHash?: Hex; explorerUrl?: string; ok: boolean } | null>(null);
+  const [ragequitCommitment, setRagequitCommitment] = useState('');
+  const [ragequitAck, setRagequitAck] = useState(false);
+  const [ragequitResult, setRagequitResult] = useState<{ text: string; txHash?: Hex; explorerUrl?: string; ok: boolean } | null>(null);
   const [batchPlan, setBatchPlan] = useState<BatchWithdrawalPlan | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
   const [holdMinutes, setHoldMinutes] = useState<number>(60);
@@ -770,17 +836,17 @@ export function PrivacyPoolsPanel({
     const fresh = generateFreshSessionRecipient();
     setFreshRecipient(fresh);
     setWithdrawRecipient(fresh.payoutAddress);
-    setWithdrawKind('cold');
+    setWithdrawKind('standard');
     setHoldMinutes(60);
     if (shieldedTotalBnb > 0) {
       setWithdrawAmount((shieldedTotalBnb * 0.75).toFixed(4));
     } else {
-      setWithdrawAmount(mode === 'bsc-mainnet-live' ? '0.015' : '0.001');
+      setWithdrawAmount(mode === 'bsc-mainnet-live' ? '0.015' : '0.0026');
     }
     setWithdrawFullAck(false);
     setActiveTab('withdraw');
     setWalletNotice(
-      'Private Salary Payout preset loaded: 75% non-exact split, fresh 0-nonce recipient, 60-min hold target, and Relayer Gas Guard enabled.',
+      'Private Salary Payout preset loaded: 75% non-exact split, fresh 0-nonce recipient, 60-min hold target, and standard relayed withdraw.',
     );
   };
 
@@ -1080,6 +1146,55 @@ export function PrivacyPoolsPanel({
     }
   };
 
+  // REAL Ragequit Escape Hatch (W8 fix: gives Mainnet & Testnet depositors an in-browser exit for unapproved deposits)
+  const handleExecuteRagequit = async () => {
+    if (!ragequitAck) return;
+    const commitment = ragequitCommitment.trim() as Hex;
+    if (!/^0x[0-9a-fA-F]{1,64}$/.test(commitment)) {
+      setRagequitResult({ ok: false, text: 'Enter a valid 0x note commitment hex string.' });
+      return;
+    }
+    if (mode === 'fork-evidence') {
+      setRagequitResult({
+        ok: true,
+        text: '[Offline Recorded Mode] Switch to BSC Testnet (Live) or BSC Mainnet (MetaMask connected) to execute an owner-signed public ragequit.',
+      });
+      return;
+    }
+    if (mode === 'bsc-mainnet-live' && !mainnetConnected) {
+      setRagequitResult({
+        ok: false,
+        text: 'Connect MetaMask on BSC Mainnet (Chain 56) first to sign a public ragequit transaction.',
+      });
+      return;
+    }
+    const engine = liveEngineRef.current;
+    if (!engine) {
+      setRagequitResult({ ok: false, text: 'No active wallet session initialized.' });
+      return;
+    }
+    setTxBusy('ragequit');
+    setRagequitResult(null);
+    try {
+      const res = await engine.ragequit(commitment as `0x${string}`);
+      setLiveNotes([...res.notes]);
+      reportEgressStats();
+      setRagequitResult({
+        ok: true,
+        txHash: res.txHash,
+        explorerUrl: res.explorerUrl,
+        text: `Public ragequit confirmed on-chain for commitment ${res.commitment.slice(0, 14)}…. Funds returned to the originating depositor address.`,
+      });
+    } catch (err) {
+      setRagequitResult({
+        ok: false,
+        text: `Ragequit failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setTxBusy(null);
+    }
+  };
+
   const handleDeriveOrExecuteStealth = async (broadcastLive: boolean) => {
     setStealthError(null);
     try {
@@ -1238,11 +1353,16 @@ export function PrivacyPoolsPanel({
           <div className="ctx-card ctx-card--deposit mt-sm">
             <div className="btn-row">
               <span className="badge badge--deposit">
-                90-Second Zero-MetaMask Live Chain-97 Closed Loop
+                Live Zero-MetaMask Chain-97 Closed Loop (2-min ASP Batch + Web Worker Proofs)
               </span>
               <span className="badge badge--neutral">
                 Fresh CSPRNG Alice, Bob &amp; 0-Nonce Payout
               </span>
+              {abResult && (
+                <span className="badge badge--deposit mono">
+                  Measured: {(abResult.elapsedMs / 1000).toFixed(1)}s
+                </span>
+              )}
               {abRunning && (
                 <button
                   type="button"
@@ -1303,7 +1423,7 @@ export function PrivacyPoolsPanel({
                     </dd>
                     <dt>Fresh Payout Address</dt>
                     <dd className="mono">
-                      {abResult.freshPayoutAddress.slice(0, 14)}… (nonce before: {abResult.freshPayoutNonceBefore}, received {formatEther(abResult.freshPayoutBalanceAfterWei)} tBNB)
+                      {abResult.freshPayoutAddress.slice(0, 14)}… (fresh CSPRNG nonce 0 · withdrawal receipt confirmed {formatEther(abResult.freshPayoutBalanceAfterWei)} tBNB · 0 recipient RPC reads)
                     </dd>
                   </dl>
                 </div>
@@ -1394,7 +1514,7 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--neutral">10% Execution</span>
                 <span>
-                  228 automated tests across 6 workspaces, self-operated Oracle ASP &amp; Relayer,{' '}
+                  239 automated tests across 6 workspaces, self-operated Oracle ASP &amp; Relayer,{' '}
                   {onOpenAuditEvidence ? (
                     <button type="button" className="link-btn" onClick={onOpenAuditEvidence}>
                       Open Live Mainnet Monitor ({MAINNET_ANONYMITY_SNAPSHOT.inPoolTransfers} In-Pool Txs) ↗
@@ -1656,7 +1776,7 @@ export function PrivacyPoolsPanel({
                   <span id="dep-amt-hint" className="field-hint">
                     {mode === 'bsc-mainnet-live'
                       ? `0xbow BSC Mainnet minimum: 0.02 BNB / 10 USDT (recommended browser cap <= ${MAINNET_SAFE_RECOMMENDED_MAX_BNB} BNB)`
-                      : 'BSC Testnet default 0.0015 tBNB (min 0.001 tBNB; faucet drips 0.005 tBNB)'}
+                      : 'BSC Testnet default 0.004 tBNB (min 0.001 tBNB; faucet drips 0.005 tBNB)'}
                   </span>
                   <input
                     id="dep-amt"
@@ -1767,17 +1887,6 @@ export function PrivacyPoolsPanel({
                   className="tabpanel-inner"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    const targetDec = normalizeFieldDecimal(labelInput);
-                    if (!targetDec) {
-                      setApprovalResult({
-                        checked: true,
-                        approved: false,
-                        leaf: 'Invalid label format (expected 0x hex or decimal uint256)',
-                        onchainRoot: formatFieldHex(aspStatus?.root),
-                        setSize: aspStatus?.leafCount ?? 0,
-                      });
-                      return;
-                    }
                     if (mode !== 'fork-evidence') {
                       setAspCheckBusy(true);
                       try {
@@ -1788,13 +1897,24 @@ export function PrivacyPoolsPanel({
                         const leafSet = new Set(
                           liveLeaves.map((l) => normalizeFieldDecimal(l)).filter((v): v is string => v !== null),
                         );
-                        const matched = leafSet.has(targetDec);
+                        const match = await matchAspLabelOrLeaf(labelInput, leafSet);
+                        if (!match.valid) {
+                          setApprovalResult({
+                            checked: true,
+                            approved: false,
+                            leaf: 'Invalid label format (expected 0x hex or decimal uint256)',
+                            onchainRoot: formatFieldHex(aspStatus?.root),
+                            setSize: leafSet.size,
+                          });
+                          return;
+                        }
                         setApprovalResult({
                           checked: true,
-                          approved: matched,
-                          leaf: matched
-                            ? targetDec
-                            : `Not present in live LeanIMT leaf set (${leafSet.size} approved leaves)`,
+                          approved: match.approved,
+                          leaf:
+                            match.approved && match.matchedLeafDec
+                              ? match.matchedLeafDec
+                              : `Not present in live LeanIMT leaf set (${leafSet.size} approved leaves${match.computedLeafDec ? ` · Poseidon([label])=${match.computedLeafDec.slice(0, 18)}…` : ''})`,
                           onchainRoot: formatFieldHex(aspStatus?.root),
                           setSize: leafSet.size,
                         });
@@ -1803,11 +1923,11 @@ export function PrivacyPoolsPanel({
                       }
                       return;
                     }
-                    const isKnown = targetDec === RECORDED_I1_ASP_LEAF_DEC;
+                    const match = await matchAspLabelOrLeaf(labelInput, new Set([RECORDED_I1_ASP_LEAF_DEC]));
                     setApprovalResult({
                       checked: true,
-                      approved: isKnown,
-                      leaf: isKnown
+                      approved: match.approved,
+                      leaf: match.approved
                         ? RECORDED_I1_ASP_LEAF_DEC
                         : 'Not present in recorded I1 LeanIMT leaf set',
                       onchainRoot: RECORDED_I1_ASP_ROOT_HEX,
@@ -1873,8 +1993,26 @@ export function PrivacyPoolsPanel({
               >
                 Signed Payment Request (EIP-712)
               </button>
+              {mode === 'bsc-testnet-live' && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setTransferRecipient(CHAIN97_REGISTERED_RECIPIENT)}
+                >
+                  Use Registered Chain-97 Bob
+                </button>
+              )}
+              {walletAddress && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setTransferRecipient(walletAddress)}
+                >
+                  Use My Registered Address
+                </button>
+              )}
               <button type="button" className="btn" onClick={handleRegenerateRandomBob}>
-                New Random Bob Address
+                Rotate Stealth &amp; Payout Keys
               </button>
             </div>
 
@@ -1888,9 +2026,9 @@ export function PrivacyPoolsPanel({
                   }}
                 >
                   <div className="field">
-                    <label htmlFor="tx-recip">Recipient Address (Fresh CSPRNG Bob or Any Keystore EVM Address)</label>
+                    <label htmlFor="tx-recip">Recipient Address (Must Have Registered Keystore Viewing Key)</label>
                     <span id="tx-recip-hint" className="field-hint">
-                      Viewing key resolved locally from mirrored Keystore events (0 targeted RPC calls)
+                      Viewing key resolved locally from mirrored Keystore events (0 targeted RPC calls). Default on Chain 97 is pre-registered Bob (0x3e82…fFF7); for an unregistered 0-gas recipient, use the 1-Click Alice → Bob flow or a Payment Request.
                     </span>
                     <input
                       id="tx-recip"
@@ -2448,7 +2586,7 @@ export function PrivacyPoolsPanel({
                 aria-pressed={withdrawKind === 'standard'}
                 onClick={() => setWithdrawKind('standard')}
               >
-                Standard Relayed Withdraw
+                Standard Relayed Withdraw (Registered Wallets · Default)
               </button>
               <button
                 type="button"
@@ -2456,7 +2594,7 @@ export function PrivacyPoolsPanel({
                 aria-pressed={withdrawKind === 'cold'}
                 onClick={() => setWithdrawKind('cold')}
               >
-                Cold register-and-withdrawal (0 Gas, 0 Nonce)
+                Cold register-and-withdrawal (Unregistered 0-Gas Recipients Only)
               </button>
               <span className={`quote-timer ${withdrawQuoteRemainingSec === 0 ? 'quote-timer--expired' : ''}`}>
                 Relayer Quote TTL: {withdrawQuoteRemainingSec}s
@@ -2504,7 +2642,7 @@ export function PrivacyPoolsPanel({
                 <div className="field">
                   <label htmlFor="wd-amt">Withdrawal Amount ({nativeUnit})</label>
                   <span id="wd-amt-hint" className="field-hint">
-                    Relayer fee ({feeBps} bps + 21k wei &approx; {withdrawFeeEstimateBnb.toFixed(6)} {nativeUnit}) settled atomically inside ZK proof
+                    Relayer fee ({feeBps} bps + 21k wei ≈ {withdrawFeeEstimateBnb.toFixed(6)} {nativeUnit}) settled atomically inside ZK proof
                   </span>
                   <input
                     id="wd-amt"
@@ -2659,7 +2797,7 @@ export function PrivacyPoolsPanel({
                           : 'badge--danger'
                     }`}
                   >
-                    Est. k_eff &approx; {privacyGuardAdvisory.projectedKEffective} ({privacyGuardAdvisory.riskLevel.toUpperCase()})
+                    Est. k_eff ≈ {privacyGuardAdvisory.projectedKEffective} ({privacyGuardAdvisory.riskLevel.toUpperCase()})
                   </span>
                 </div>
 
@@ -2785,16 +2923,92 @@ export function PrivacyPoolsPanel({
               </div>
             </div>
 
-            {/* Ragequit Escape Hatch — Collapsed Secondary Disclosure */}
+            {/* Ragequit Escape Hatch — Interactive Owner-Signed Public Exit (W8 fix) */}
             <details className="disclosure-card">
               <summary>
                 <span>Ragequit Escape Hatch (Unapproved Deposits Only · Public Exit)</span>
               </summary>
               <div className="disclosure-body">
                 <div className="callout callout--danger mb-sm">
-                  <strong>Honest Privacy Boundary:</strong> Ragequit is an owner-signed public exit for unapproved deposits. On BSC Mainnet,{' '}
-                  <strong>{MAINNET_AUDIT.ragequitMatched}</strong> ragequits directly link back to their originating deposit.
+                  <strong>Honest Privacy Boundary:</strong> Ragequit is an owner-signed public exit for unapproved or pending deposits. It publicly links the exited note back to the original depositor address (on BSC Mainnet,{' '}
+                  <strong>{MAINNET_AUDIT.ragequitMatched}</strong> ragequits directly link to their deposit).
                 </div>
+
+                <form
+                  className="tabpanel-inner mb-sm"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleExecuteRagequit();
+                  }}
+                >
+                  <div className="field">
+                    <label htmlFor="rq-commitment">Note Commitment to Ragequit (bytes32 hex)</label>
+                    <span id="rq-commitment-hint" className="field-hint">
+                      Pick a synced note below or paste your deposit commitment. Works on both BSC Testnet (Chain 97) and connected MetaMask BSC Mainnet (Chain 56). CLI alternative: <code>twofold ragequit --commitment &lt;0x…&gt;</code>.
+                    </span>
+                    <input
+                      id="rq-commitment"
+                      type="text"
+                      required
+                      pattern="^0x[0-9a-fA-F]{1,64}$"
+                      placeholder="0x…"
+                      className="mono"
+                      value={ragequitCommitment}
+                      aria-describedby="rq-commitment-hint"
+                      onChange={(e) => setRagequitCommitment(e.target.value)}
+                    />
+                  </div>
+
+                  {liveNotes.length > 0 && (
+                    <div className="btn-row">
+                      {liveNotes.slice(0, 4).map((n) => (
+                        <button
+                          key={String(n.commitment)}
+                          type="button"
+                          className="btn"
+                          onClick={() => setRagequitCommitment(String(n.commitment))}
+                        >
+                          Use {n.status} note ({formatEther(BigInt(n.value))} {nativeUnit} · {String(n.commitment).slice(0, 10)}…)
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={ragequitAck}
+                      onChange={(e) => setRagequitAck(e.target.checked)}
+                    />
+                    <span>I understand this public exit names my original deposit address on chain and requires owner gas.</span>
+                  </label>
+
+                  <div className="btn-row">
+                    <button
+                      type="submit"
+                      className="btn btn--danger"
+                      disabled={txBusy !== null || !ragequitAck || !ragequitCommitment.trim()}
+                    >
+                      {txBusy === 'ragequit'
+                        ? 'Proving & Broadcasting Public Ragequit…'
+                        : `Execute Public Ragequit (${mode === 'bsc-mainnet-live' ? 'Chain 56' : 'Chain 97'})`}
+                    </button>
+                  </div>
+
+                  {ragequitResult && (
+                    <div className={`callout ${ragequitResult.ok ? 'callout--spend' : 'callout--danger'}`} role="status">
+                      <div>{ragequitResult.text}</div>
+                      {ragequitResult.txHash && ragequitResult.explorerUrl && (
+                        <div className="mono mt-sm">
+                          <a href={ragequitResult.explorerUrl} target="_blank" rel="noopener noreferrer">
+                            View on BscScan: {ragequitResult.txHash} ↗
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </form>
+
                 <dl className="kv-list">
                   <dt>I1 Verified Ragequit Tx</dt>
                   <dd className="mono">0x19d77391ce58b722533527e3e583f5cd487a3205ad87b7286e86bc878a15ddae</dd>

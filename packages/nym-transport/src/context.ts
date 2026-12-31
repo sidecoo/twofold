@@ -36,7 +36,7 @@ async function deleteIdb(name: string): Promise<void> {
   });
 }
 
-type Meta = { kind?: RouteLogEntry['kind']; rpcMethod?: string };
+type Meta = { kind?: RouteLogEntry['kind']; rpcMethod?: string; rpcSelector?: string };
 
 export class NymTunnelContext implements TunnelContext {
   readonly id = 't-' + hex(6);
@@ -142,6 +142,7 @@ export class NymTunnelContext implements TunnelContext {
       host: u.host,
       pathClass: u.pathClass,
       rpcMethod: meta.rpcMethod,
+      ...(meta.rpcSelector ? { rpcSelector: meta.rpcSelector } : {}),
       bytesOut,
     };
     try {
@@ -184,11 +185,12 @@ export class NymTunnelContext implements TunnelContext {
     if (Array.isArray(msg)) throw new EgressRefused('rpc', 'JSON-RPC batches are not allowed');
     const { method, params } = msg as { method?: string; params?: unknown[] };
     this.#o.egress.checkRpc(String(method), params ?? []);
+    const rpcSelector = extractRpcSelector(String(method), params ?? []);
     const retries = method === 'eth_sendRawTransaction' ? 0 : 1;
     let last: unknown;
     for (let i = 0; i <= retries; i++) {
       try {
-        return await this.#send(url, init, { kind: 'rpc', rpcMethod: method });
+        return await this.#send(url, init, { kind: 'rpc', rpcMethod: method, rpcSelector });
       } catch (e) {
         if (e instanceof EgressRefused || e instanceof TunnelNotReady) throw e;
         last = e;
@@ -246,4 +248,11 @@ export class NymTunnelContext implements TunnelContext {
 
 export function createTunnelContext(o: TunnelContextOptions): NymTunnelContext {
   return new NymTunnelContext(o);
+}
+
+function extractRpcSelector(method: string, params: unknown[]): string | undefined {
+  if (method !== 'eth_call') return undefined;
+  const call = params[0] as { data?: string; input?: string } | undefined;
+  const data = (call?.data ?? call?.input ?? '').toLowerCase();
+  return /^0x[0-9a-f]{8}/.test(data) ? data.slice(0, 10) : undefined;
 }

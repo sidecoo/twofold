@@ -233,6 +233,7 @@ export class AspServer {
 
     private health(): unknown {
         const state = this.asp.store.state;
+        const isFast = this.config.batchMode === "demo" || this.config.batchMode === "testnet-fast";
         return {
             status: this.indexer.lastError ? "degraded" : "ok",
             chainId: this.config.deployment.chainId,
@@ -241,24 +242,25 @@ export class AspServer {
             published: { leaves: state.leaves.length, root: state.publishedRoot },
             batches: state.batchSeq,
             pendingDeposits: state.pending.length,
-            mode: this.config.batchMode,
-            demo: this.config.batchMode === "demo",
+            mode: isFast ? "testnet-fast" : this.config.batchMode,
+            demo: isFast,
             faucet: this.faucet ? this.faucet.status() : { enabled: false },
         };
     }
 
     private rules(): unknown {
         const slot = currentSlotInfo(this.config);
+        const isFast = this.config.batchMode === "demo" || this.config.batchMode === "testnet-fast";
         return {
             version: RULES_VERSION,
             chainId: this.config.deployment.chainId,
             entrypoint: this.config.deployment.contracts.entrypoint,
             epochBlocks: this.config.epochBlocks,
             batch: {
-                mode: this.config.batchMode,
-                demo: this.config.batchMode === "demo",
+                mode: isFast ? "testnet-fast" : this.config.batchMode,
+                demo: isFast,
                 ...(this.config.batchMode === "scheduled" ? { utcHours: this.config.batchUtcHours } : {}),
-                ...(this.config.batchMode === "demo" ? { intervalSeconds: this.config.demoIntervalSeconds } : {}),
+                ...(isFast ? { intervalSeconds: this.config.demoIntervalSeconds } : {}),
                 next: this.config.batchMode === "manual" ? null : nextSlot(this.config, new Date()).toISOString(),
                 last: this.asp.store.state.lastSlot,
                 pendingCount: this.asp.store.state.pending.length,

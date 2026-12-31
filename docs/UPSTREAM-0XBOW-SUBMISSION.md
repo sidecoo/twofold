@@ -1,14 +1,17 @@
 # Upstream Technical Submissions for `0xbow-io/privacy-pools-v2-monorepo`
 
-Ready-to-post drafts prepared from independent live BSC Testnet (Chain 97) and local fork verification of Twofold.
+Published upstream contributions prepared from independent live BSC Testnet (Chain 97) and local fork verification of Twofold:
+
+- **PR `#10` Independent Live Verification Comment (Submitted & Maintainer-Acknowledged):** [0xbow-io/privacy-pools-v2-monorepo#10 (comment)](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8212930926) · [PR author verification reply](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039)
+- **PR `#13` SDK Allowance RPC Leak Fix (Submitted, Open):** [0xbow-io/privacy-pools-v2-monorepo#13](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/13)
 
 ---
 
 ## 1. Comment on `0xbow-io/privacy-pools-v2-monorepo` PR `#10` (`INTL-06(a)` — ERC-5564 Proof-Context Announcement Binding)
 
-**Target:** `https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10`
+**Published URL:** `https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8212930926`
 
-### Draft Body
+### Submitted Comment Body
 
 We deployed and independently verified the 160-byte proof-context announcement binding (`abi.encode(PayoutRouting, keccak256(abi.encode(announcement)))`) live on BNB Smart Chain Testnet (Chain 97) with real Groth16 proofs and zero circuit changes.
 
@@ -39,13 +42,13 @@ On the wallet side, client code should fail closed when `bindAnnouncement: true`
 
 ---
 
-## 2. New Issue on `0xbow-io/privacy-pools-v2-monorepo`: SDK `1.1.0` Native Yield Deposit Emits Targeted `ppWETH.allowance(owner, entrypoint)` RPC Read (`0xdd62ed3e`)
+## 2. Pull Request `#13` on `0xbow-io/privacy-pools-v2-monorepo`: SDK `1.1.0` Native Yield Deposit Emits Targeted `ppWETH.allowance(owner, entrypoint)` RPC Read (`0xdd62ed3e`)
 
-**Target:** `https://github.com/0xbow-io/privacy-pools-v2-monorepo/issues/new`
+**Published PR:** `https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/13` (`status: OPEN`)
 
-**Title:** `bug(sdk): prepareYieldDeposit emits targeted ERC-20 allowance(owner, entrypoint) RPC call in nativeMode`
+**PR Title:** `fix(core-sdk): skip discarded share-token allowance RPC read during yield deposits`
 
-### Draft Body
+### Background & Reproduction Details
 
 #### Summary
 

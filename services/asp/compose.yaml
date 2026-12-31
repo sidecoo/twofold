@@ -43,8 +43,8 @@ services:
     secrets:
       - asp_key
       - postman_key
-    mem_limit: 200m
-    memswap_limit: 200m
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8702/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

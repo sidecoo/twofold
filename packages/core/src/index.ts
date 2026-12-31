@@ -19,7 +19,11 @@ export {
   createBscMainnetProfile,
   createBscTestnetProfile,
 } from './profiles.ts';
-export { createProfileEgressPolicy } from './egress.ts';
+export {
+  TARGETED_POOL_SELECTORS,
+  countTargetedPoolReads,
+  createProfileEgressPolicy,
+} from './egress.ts';
 export type {
   ChainProfileId,
   ChainProfile,
@@ -68,6 +72,8 @@ export {
   computeApprovalLeaf,
   fetchVerifiedAssociationSet,
   checkLocalApprovalStatus,
+  checkLocalApprovalStatusWithRetry,
+  isTransientAspRootMismatch,
 } from './approval.ts';
 export type { VerifiedAssociationSet, LocalApprovalResult } from './approval.ts';
 

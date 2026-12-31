@@ -11,7 +11,16 @@ import {
   createBscTestnetProfile,
   type ChainProfile,
 } from '@twofold/core/profiles.ts';
-import { createProfileEgressPolicy } from '@twofold/core/egress.ts';
+import {
+  TARGETED_POOL_SELECTORS,
+  countTargetedPoolReads,
+  createProfileEgressPolicy,
+} from '@twofold/core/egress.ts';
+import {
+  computeApprovalLeaf,
+  isTransientAspRootMismatch,
+} from '@twofold/core/approval.ts';
+import { assertRelayQuoteAcceptable } from '@twofold/core/wallet.ts';
 import { ExitIpCollisionError, InvalidPaymentRequestError } from '@twofold/core/errors.ts';
 import {
   LOCAL_YIELD_SELECTORS,
@@ -127,15 +136,20 @@ export {
   NATIVE_ASSET_ADDRESS,
   ShapeTracker,
   SwapLocalRpcInteractor,
+  TARGETED_POOL_SELECTORS,
+  assertRelayQuoteAcceptable,
   calcVettingFee,
   checkLabelReuseForRecipient,
+  computeApprovalLeaf,
   countDistinctLabels,
+  countTargetedPoolReads,
   createBscMainnetProfile,
   createBscTestnetProfile,
   createChain97MockSwapQuoteProvider,
   createEip1193WalletSigner,
   createEphemeralWalletSigner,
   createProfileEgressPolicy,
+  isTransientAspRootMismatch,
   decodeMockRouterCalldata,
   decodeReceiptFragment,
   deriveStealthPaymentTarget,
@@ -205,6 +219,13 @@ export type {
   VerifiedPaymentRequest,
   WalletSigner,
 };
+
+/**
+ * Pre-registered Chain-97 Keystore recipient address (verified on-chain viewingKey != 0x0)
+ * so manual Flow 2 transfers succeed out-of-the-box without hitting RecipientViewingKeyUnregistered.
+ */
+export const CHAIN97_REGISTERED_RECIPIENT =
+  '0x3e8230F377b7216c2561f8727Bcd20489683fFF7' as Address;
 
 /** Default chain-97 profile wired to the live BSC Testnet deployment addresses with verified ASP snapshot seeding. */
 export const DEFAULT_TESTNET_PROFILE: ChainProfile = createBscTestnetProfile({
@@ -603,7 +624,18 @@ export function armBrowserLeakGuard(
     guard.seal();
   }
   activeBrowserGuard = guard;
-  return guard;
+  return {
+    open: () => activeBrowserGuard?.open(),
+    seal: () => activeBrowserGuard?.seal(),
+    allowTunnelHost: (host: string) => activeBrowserGuard?.allowTunnelHost(host),
+    uninstall: () => {
+      activeBrowserGuard?.uninstall();
+      activeBrowserGuard = undefined;
+    },
+    get violations() {
+      return activeBrowserGuard?.violations ?? [];
+    },
+  };
 }
 
 /**

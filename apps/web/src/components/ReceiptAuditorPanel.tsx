@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { decodeEventLog, parseAbi, toEventSelector, type Hex } from 'viem';
 import {
   BSC_MAINNET_READONLY_PROFILE,
   DEFAULT_TESTNET_PROFILE,
@@ -22,6 +23,25 @@ interface ReceiptAuditorPanelProps {
   liveMode?: boolean;
 }
 
+const POOL_TAIL_EVENTS_ABI = parseAbi([
+  'event Deposited(uint256 outputCommitment, address indexed asset, uint256 depositedValue, address indexed caller)',
+  'event Transacted(uint256[] outputCommitments, uint256[] nullifierHashes, address indexed asset, uint256 withdrawnValue, address indexed caller)',
+]);
+const TOPIC0_DEPOSITED = toEventSelector(POOL_TAIL_EVENTS_ABI[0]);
+const TOPIC0_TRANSACTED = toEventSelector(POOL_TAIL_EVENTS_ABI[1]);
+
+async function rpcPost<T>(rpcUrl: string, method: string, params: unknown[]): Promise<T> {
+  const res = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  if (!res.ok) throw new Error(`RPC ${method} HTTP ${res.status}`);
+  const json = (await res.json()) as { result?: T; error?: { message?: string } };
+  if (json.error) throw new Error(`RPC ${method}: ${json.error.message ?? 'error'}`);
+  return json.result as T;
+}
+
 function parseSnapshotSec(raw: string | null | undefined): bigint {
   if (!raw) return 0n;
   if (/^\d+$/.test(raw)) return BigInt(raw);
@@ -29,49 +49,213 @@ function parseSnapshotSec(raw: string | null | undefined): bigint {
   return Number.isFinite(ms) ? BigInt(Math.floor(ms / 1000)) : 0n;
 }
 
+async function fetchJsonWithRetry(url: string, retries = 1): Promise<Response | null> {
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) return res;
+      if (res.status < 500 && res.status !== 429) return null;
+    } catch {
+      /* retry on transient network error */
+    }
+    if (attempt < retries) {
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
+  }
+  return null;
+}
+
 /**
- * Fetches bulk public EventSnapshot commitments + REAL on-chain blockTimestamps with
- * zero targeted `PoolVault.commitments(c)` RPC calls (parses both `deposits[].outputCommitment`
- * and `transacts[].outputCommitments[]`).
+ * Bulk public tail-sync from `fromBlock..latestBlock` using anonymous contract-wide `eth_getLogs`
+ * (zero commitment arguments, zero `PoolVault.commitments(c)` targeted RPC calls).
+ * Closes the 10,000-block (~75 min) epoch snapshot lag so newly mined receipts verify immediately.
+ */
+async function syncPublicPoolTailCommitments(args: {
+  chainId: 56 | 97;
+  fromBlock: bigint;
+  targetMap: Map<bigint, bigint>;
+}): Promise<{ syncedToBlock: bigint | null; tailAdded: number }> {
+  const profile = args.chainId === 56 ? BSC_MAINNET_READONLY_PROFILE : DEFAULT_TESTNET_PROFILE;
+  const latestHex = await rpcPost<string>(profile.rpcUrl, 'eth_blockNumber', []);
+  if (!latestHex || !/^0x[0-9a-fA-F]+$/.test(latestHex)) {
+    return { syncedToBlock: null, tailAdded: 0 };
+  }
+  const latestBlock = BigInt(latestHex);
+  if (latestBlock < args.fromBlock) {
+    return { syncedToBlock: latestBlock, tailAdded: 0 };
+  }
+
+  // Cap scan window to 20,000 blocks (> 2 full epochs) in 5,000-block bulk chunks
+  const maxSpan = 20_000n;
+  const scanStart = latestBlock - args.fromBlock > maxSpan ? latestBlock - maxSpan : args.fromBlock;
+  const chunkSize = 5_000n;
+
+  interface RawLog {
+    topics: Hex[];
+    data: Hex;
+    blockNumber?: Hex | null;
+  }
+
+  const found: Array<{ commitment: bigint; blockNumber: bigint }> = [];
+  for (let start = scanStart; start <= latestBlock; start += chunkSize) {
+    const end = start + chunkSize - 1n < latestBlock ? start + chunkSize - 1n : latestBlock;
+    const fromHex = `0x${start.toString(16)}`;
+    const toHex = `0x${end.toString(16)}`;
+
+    const [depLogs, txLogs] = await Promise.all([
+      rpcPost<RawLog[]>(profile.rpcUrl, 'eth_getLogs', [
+        { address: profile.deployment.poolVault, topics: [TOPIC0_DEPOSITED], fromBlock: fromHex, toBlock: toHex },
+      ]),
+      rpcPost<RawLog[]>(profile.rpcUrl, 'eth_getLogs', [
+        { address: profile.deployment.poolVault, topics: [TOPIC0_TRANSACTED], fromBlock: fromHex, toBlock: toHex },
+      ]),
+    ]);
+
+    for (const log of depLogs ?? []) {
+      if (!log?.blockNumber) continue;
+      try {
+        const decoded = decodeEventLog({
+          abi: POOL_TAIL_EVENTS_ABI,
+          eventName: 'Deposited',
+          data: log.data,
+          topics: log.topics as [Hex, ...Hex[]],
+        });
+        const c = decoded.args.outputCommitment;
+        if (c > 0n) found.push({ commitment: c, blockNumber: BigInt(log.blockNumber) });
+      } catch {
+        /* skip malformed log */
+      }
+    }
+    for (const log of txLogs ?? []) {
+      if (!log?.blockNumber) continue;
+      try {
+        const decoded = decodeEventLog({
+          abi: POOL_TAIL_EVENTS_ABI,
+          eventName: 'Transacted',
+          data: log.data,
+          topics: log.topics as [Hex, ...Hex[]],
+        });
+        const bn = BigInt(log.blockNumber);
+        for (const c of decoded.args.outputCommitments) {
+          if (c > 0n) found.push({ commitment: c, blockNumber: bn });
+        }
+      } catch {
+        /* skip malformed log */
+      }
+    }
+  }
+
+  if (found.length === 0) {
+    return { syncedToBlock: latestBlock, tailAdded: 0 };
+  }
+
+  const uniqueBlocks = [...new Set(found.map((f) => f.blockNumber))];
+  const blockTs = new Map<bigint, bigint>();
+  await Promise.all(
+    uniqueBlocks.map(async (bn) => {
+      try {
+        const blk = await rpcPost<{ timestamp?: string } | null>(profile.rpcUrl, 'eth_getBlockByNumber', [
+          `0x${bn.toString(16)}`,
+          false,
+        ]);
+        if (blk?.timestamp) {
+          blockTs.set(bn, BigInt(blk.timestamp));
+        }
+      } catch {
+        /* skip block on transient RPC error */
+      }
+    }),
+  );
+
+  let tailAdded = 0;
+  for (const item of found) {
+    const ts = blockTs.get(item.blockNumber);
+    if (ts && ts > 0n && !args.targetMap.has(item.commitment)) {
+      args.targetMap.set(item.commitment, ts);
+      tailAdded += 1;
+    }
+  }
+
+  return { syncedToBlock: latestBlock, tailAdded };
+}
+
+/**
+ * Fetches bulk public EventSnapshot commitments + REAL on-chain blockTimestamps AND supplements
+ * the post-snapshot tail (`snapshotBlock + 1 .. latestBlock`) via bulk contract-wide `eth_getLogs`
+ * with zero targeted `PoolVault.commitments(c)` RPC calls.
  */
 export async function fetchLiveSnapshotCommitmentMap(
   aspUrl: string,
   chainId: 56 | 97,
-): Promise<{ map: Map<bigint, bigint>; snapshotBlock: string | null }> {
-  const res = await fetch(`${aspUrl.replace(/\/$/, '')}/${chainId}/public/event-snapshot/payload`, {
-    cache: 'no-store',
-  });
-  if (!res.ok) return { map: new Map(), snapshotBlock: null };
-  const json = (await res.json()) as {
-    snapshotBlockNumber?: string | number | null;
-    deposits?: Array<{ outputCommitment?: string | null; blockTimestamp?: string | null }>;
-    transacts?: Array<{ outputCommitments?: Array<string | null> | null; blockTimestamp?: string | null }>;
-  };
+): Promise<{
+  map: Map<bigint, bigint>;
+  snapshotBlock: string | null;
+  syncedToBlock: string | null;
+  tailAdded: number;
+}> {
+  const res = await fetchJsonWithRetry(
+    `${aspUrl.replace(/\/$/, '')}/${chainId}/public/event-snapshot/payload`,
+    2,
+  );
   const out = new Map<bigint, bigint>();
-  for (const dep of json.deposits ?? []) {
-    if (!dep?.outputCommitment) continue;
+  let snapshotBlockBig: bigint | null = null;
+
+  if (res) {
     try {
-      const ts = parseSnapshotSec(dep.blockTimestamp);
-      if (ts > 0n) out.set(BigInt(dep.outputCommitment), ts);
-    } catch {}
-  }
-  for (const tx of json.transacts ?? []) {
-    const ts = parseSnapshotSec(tx?.blockTimestamp);
-    if (ts <= 0n) continue;
-    for (const rawC of tx?.outputCommitments ?? []) {
-      if (!rawC) continue;
-      try {
-        const c = BigInt(rawC);
-        if (c > 0n) out.set(c, ts);
-      } catch {}
+      const json = (await res.json()) as {
+        snapshotBlockNumber?: string | number | null;
+        deposits?: Array<{ outputCommitment?: string | null; blockTimestamp?: string | null }>;
+        transacts?: Array<{ outputCommitments?: Array<string | null> | null; blockTimestamp?: string | null }>;
+      };
+      if (json.snapshotBlockNumber !== undefined && json.snapshotBlockNumber !== null) {
+        snapshotBlockBig = BigInt(json.snapshotBlockNumber);
+      }
+      for (const dep of json.deposits ?? []) {
+        if (!dep?.outputCommitment) continue;
+        try {
+          const ts = parseSnapshotSec(dep.blockTimestamp);
+          if (ts > 0n) out.set(BigInt(dep.outputCommitment), ts);
+        } catch {}
+      }
+      for (const tx of json.transacts ?? []) {
+        const ts = parseSnapshotSec(tx?.blockTimestamp);
+        if (ts <= 0n) continue;
+        for (const rawC of tx?.outputCommitments ?? []) {
+          if (!rawC) continue;
+          try {
+            const c = BigInt(rawC);
+            if (c > 0n) out.set(c, ts);
+          } catch {}
+        }
+      }
+    } catch {
+      /* ignore malformed JSON and fall back to tail sync if possible */
     }
   }
+
+  let syncedToBlock: string | null = snapshotBlockBig !== null ? snapshotBlockBig.toString() : null;
+  let tailAdded = 0;
+  if (snapshotBlockBig !== null) {
+    try {
+      const tail = await syncPublicPoolTailCommitments({
+        chainId,
+        fromBlock: snapshotBlockBig + 1n,
+        targetMap: out,
+      });
+      if (tail.syncedToBlock !== null) {
+        syncedToBlock = tail.syncedToBlock.toString();
+      }
+      tailAdded = tail.tailAdded;
+    } catch {
+      /* graceful degradation in offline/test environments */
+    }
+  }
+
   return {
     map: out,
-    snapshotBlock:
-      json.snapshotBlockNumber !== undefined && json.snapshotBlockNumber !== null
-        ? BigInt(json.snapshotBlockNumber).toString()
-        : null,
+    snapshotBlock: snapshotBlockBig !== null ? snapshotBlockBig.toString() : null,
+    syncedToBlock,
+    tailAdded,
   };
 }
 
@@ -114,15 +298,48 @@ export function ReceiptAuditorPanel({
     setLabResult(simulateIntL06aAttack(next));
   };
 
+  const [syncedHeadByChain, setSyncedHeadByChain] = useState<{ 97?: bigint; 56?: bigint }>({});
+
   const runVerification = async (jsonText: string, trustedMap: ReadonlyMap<bigint, bigint>) => {
     setBusy(true);
     setParseError(null);
     try {
       const parsed = JSON.parse(jsonText) as PaymentReceiptV1;
+      let activeMap: ReadonlyMap<bigint, bigint> = trustedMap;
+
+      // P0-4: If a live receipt was mined after our initial load, run a bulk public tail sync
+      // (contract-wide eth_getLogs, NEVER passing the receipt's commitment to the RPC).
+      if (liveMode && !usingOfflineFixture && parsed?.note?.commitment) {
+        try {
+          const wanted = BigInt(parsed.note.commitment);
+          const chainId = parsed.pool?.chainId === 56 ? 56 : parsed.pool?.chainId === 97 ? 97 : null;
+          if (chainId !== null && !trustedMap.has(wanted)) {
+            const fromBlock = syncedHeadByChain[chainId];
+            if (fromBlock !== undefined) {
+              const refreshed = new Map(trustedMap);
+              const tail = await syncPublicPoolTailCommitments({
+                chainId,
+                fromBlock: fromBlock + 1n,
+                targetMap: refreshed,
+              });
+              if (tail.syncedToBlock !== null) {
+                setSyncedHeadByChain((prev) => ({ ...prev, [chainId]: tail.syncedToBlock! }));
+              }
+              if (tail.tailAdded > 0) {
+                setMirrorMap(refreshed);
+                activeMap = refreshed;
+              }
+            }
+          }
+        } catch {
+          /* ignore refresh failure; Step 4 still fails closed if commitment is genuinely absent */
+        }
+      }
+
       // SECURITY (C1 / H3): NEVER insert the untrusted receipt's own commitment into `trustedMap`.
-      // Step 4 checks strictly against real on-chain bulk EventSnapshot timestamps (or explicit offline fixture).
+      // Step 4 checks strictly against real on-chain bulk EventSnapshot + public tail timestamps.
       const verified = await verifyPaymentReceipt(parsed, {
-        commitmentTimestamp: (c: bigint) => trustedMap.get(c) ?? 0n,
+        commitmentTimestamp: (c: bigint) => activeMap.get(c) ?? 0n,
       });
       setResult(verified);
       if (verified.valid) {
@@ -149,21 +366,31 @@ export function ReceiptAuditorPanel({
       let offlineFixtureActive = false;
 
       if (liveMode) {
-        // Live mode (H3): trust ONLY real on-chain public bulk EventSnapshots (Chain 97 + Chain 56).
-        // Never inject synthetic fixture commitments into live verification.
+        // Live mode (H3 + P0-4): trust ONLY real on-chain public bulk EventSnapshots + public tail logs
+        // (Chain 97 + Chain 56). Never inject synthetic fixture commitments into live verification.
         const [snap97, snap56] = await Promise.all([
           fetchLiveSnapshotCommitmentMap(DEFAULT_TESTNET_PROFILE.aspUrl, 97).catch(() => ({
             map: new Map<bigint, bigint>(),
             snapshotBlock: null,
+            syncedToBlock: null,
+            tailAdded: 0,
           })),
           fetchLiveSnapshotCommitmentMap(BSC_MAINNET_READONLY_PROFILE.aspUrl, 56).catch(() => ({
             map: new Map<bigint, bigint>(),
             snapshotBlock: null,
+            syncedToBlock: null,
+            tailAdded: 0,
           })),
         ]);
         for (const [c, ts] of snap97.map) trusted.set(c, ts);
         for (const [c, ts] of snap56.map) trusted.set(c, ts);
-        sourceLabel = `Live On-Chain Bulk Snapshots — Chain 97 (${snap97.map.size} commitments${snap97.snapshotBlock ? ` @ blk ${snap97.snapshotBlock}` : ''}) + Chain 56 (${snap56.map.size} commitments${snap56.snapshotBlock ? ` @ blk ${snap56.snapshotBlock}` : ''}) · 0 Targeted RPC`;
+        if (!cancelled) {
+          setSyncedHeadByChain({
+            ...(snap97.syncedToBlock ? { 97: BigInt(snap97.syncedToBlock) } : {}),
+            ...(snap56.syncedToBlock ? { 56: BigInt(snap56.syncedToBlock) } : {}),
+          });
+        }
+        sourceLabel = `Live On-Chain Bulk Snapshots + Public Tail Sync — Chain 97 (${snap97.map.size} commitments${snap97.syncedToBlock ? ` @ blk ${snap97.syncedToBlock}` : ''}${snap97.tailAdded > 0 ? `, +${snap97.tailAdded} tail` : ''}) + Chain 56 (${snap56.map.size} commitments${snap56.syncedToBlock ? ` @ blk ${snap56.syncedToBlock}` : ''}${snap56.tailAdded > 0 ? `, +${snap56.tailAdded} tail` : ''}) · 0 Targeted RPC`;
       } else {
         // Offline / Recorded Evidence mode: explicitly labelled Poseidon self-test fixture
         const fixture = await buildSampleComplianceReceipt();

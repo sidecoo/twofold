@@ -82,14 +82,14 @@ export async function fetchVerifiedAssociationSet(args: {
     computedRoot = BigInt(proof.root);
   }
 
+  if (computedRoot !== aspRoot) {
+    throw new ApprovalVerificationError(
+      `recomputed association-set root 0x${computedRoot.toString(16)} from ${leaves.length} leaves disagrees with ASP root 0x${aspRoot.toString(16)} (on-chain 0x${onchainRoot.toString(16)})`,
+    );
+  }
   if (aspRoot !== onchainRoot) {
     throw new ApprovalVerificationError(
       `ASP served root 0x${aspRoot.toString(16)} disagrees with on-chain ASPRegistry.latestASPRoot() 0x${onchainRoot.toString(16)}`,
-    );
-  }
-  if (computedRoot !== onchainRoot) {
-    throw new ApprovalVerificationError(
-      `recomputed association-set root 0x${computedRoot.toString(16)} from ${leaves.length} leaves disagrees with on-chain root 0x${onchainRoot.toString(16)}`,
     );
   }
 
@@ -131,4 +131,56 @@ export async function checkLocalApprovalStatus(args: {
     setSize: set.setSize,
     rootVerified: true,
   };
+}
+
+/**
+ * Returns true when an `ApprovalVerificationError` represents a transient sync lag between
+ * the ASP HTTP root (whose leaf list is internally consistent) and the RPC node's
+ * `ASPRegistry.latestASPRoot()` (as opposed to a tampered leaf list where `computedRoot !== aspRoot`).
+ */
+export function isTransientAspRootMismatch(err: unknown): boolean {
+  return (
+    err instanceof ApprovalVerificationError &&
+    err.message.includes('ASP served root') &&
+    err.message.includes('disagrees with on-chain ASPRegistry.latestASPRoot()')
+  );
+}
+
+/**
+ * Checks local approval status while retrying transient ASP-vs-RPC root propagation lags.
+ * Any internally inconsistent (tampered) leaf list still fails closed immediately without retry.
+ */
+export async function checkLocalApprovalStatusWithRetry(args: {
+  label: Hex;
+  asp: Pick<IASPDataProvider, 'getRoot' | 'getLeaves'>;
+  rpc: IRPCInteractor;
+  aspRegistryAddress: Address;
+  maxTransientRetries?: number;
+  retryDelayMs?: number;
+  onTransientMismatch?: (err: ApprovalVerificationError, attempt: number) => void;
+}): Promise<LocalApprovalResult> {
+  const maxRetries = Math.max(0, args.maxTransientRetries ?? 3);
+  const retryDelayMs = Math.max(0, args.retryDelayMs ?? 2_000);
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      return await checkLocalApprovalStatus({
+        label: args.label,
+        asp: args.asp,
+        rpc: args.rpc,
+        aspRegistryAddress: args.aspRegistryAddress,
+      });
+    } catch (err) {
+      if (!isTransientAspRootMismatch(err) || attempt === maxRetries) {
+        throw err;
+      }
+      lastErr = err;
+      args.onTransientMismatch?.(err as ApprovalVerificationError, attempt + 1);
+      if (retryDelayMs > 0) {
+        await new Promise((r) => setTimeout(r, retryDelayMs));
+      }
+    }
+  }
+  throw lastErr;
 }

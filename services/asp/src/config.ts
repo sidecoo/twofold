@@ -8,7 +8,7 @@ import type { Address, Hex } from "viem";
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export type BatchMode = "scheduled" | "demo" | "manual";
+export type BatchMode = "scheduled" | "demo" | "testnet-fast" | "manual";
 
 export interface Deployment {
     network: string;
@@ -110,7 +110,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!postmanKeyFile) throw new Error("POSTMAN_KEY_FILE is required (path to the postman private key file)");
 
     const mode = (env.BATCH_MODE ?? "scheduled") as BatchMode;
-    if (!["scheduled", "demo", "manual"].includes(mode)) throw new Error("BATCH_MODE must be scheduled, demo or manual");
+    if (!["scheduled", "demo", "testnet-fast", "manual"].includes(mode)) throw new Error("BATCH_MODE must be scheduled, testnet-fast, demo or manual");
 
     const dataDirRaw = env.DATA_DIR ?? join("data", network);
     const denylist = new Set<string>();

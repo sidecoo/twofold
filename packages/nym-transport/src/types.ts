@@ -12,6 +12,7 @@ export interface RouteLogEntry {
   host: string;
   pathClass: string;
   rpcMethod?: string;
+  rpcSelector?: string;
   status?: number;
   ms?: number;
   bytesOut?: number;

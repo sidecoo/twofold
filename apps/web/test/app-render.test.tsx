@@ -53,9 +53,9 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
     const navLabels = Array.from(container.querySelectorAll('nav button')).map((b) => b.textContent?.trim());
     expect(navLabels).toEqual(['Pay', 'Swap & Earn', 'Verify', 'Mainnet & Proofs']);
 
-    // Default deposit input matches 0.0015 tBNB (aligned with 0.005 tBNB faucet drip)
+    // Default deposit input matches 0.004 tBNB (aligned with 0.005 tBNB faucet drip and 500 bps relay fee cap)
     const depInput = container.querySelector('#dep-amt') as HTMLInputElement | null;
-    expect(depInput?.value).toBe('0.0015');
+    expect(depInput?.value).toBe('0.004');
 
     // Collapsed Network Privacy drawer (no top Nym exit-IP ribbon)
     expect(container.querySelector('.context-ribbon')).toBeNull();
@@ -154,18 +154,165 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       memo: 'Forged offline receipt',
     });
 
-    rootEl = document.createElement('div');
-    document.body.appendChild(rootEl);
-    reactRoot = createRoot(rootEl);
-    await act(async () => {
-      reactRoot!.render(<ReceiptAuditorPanel initialReceipt={forged} liveMode={true} />);
-      await new Promise((r) => setTimeout(r, 150));
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      if (method === 'POST') {
+        const rawBody = init?.body ? String(init.body) : input instanceof Request ? await input.clone().text() : '{}';
+        const body = JSON.parse(rawBody) as { id?: number; method?: string };
+        const result = body.method === 'eth_blockNumber' ? '0x90013c0' : [];
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ snapshotBlockNumber: '151000000', deposits: [], transacts: [] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    try {
+      rootEl = document.createElement('div');
+      document.body.appendChild(rootEl);
+      reactRoot = createRoot(rootEl);
+      act(() => {
+        reactRoot!.render(<ReceiptAuditorPanel initialReceipt={forged} liveMode={true} />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 200));
+      });
+
+      expect(rootEl.textContent).toContain('REJECTED — Receipt failed cryptographic or inclusion verification');
+      expect(rootEl.textContent).toContain('Commitment not found in mirrored PoolVault state tree');
+      // Error validation banner should not render statically when textarea is non-empty
+      expect(rootEl.textContent).not.toContain('Paste a valid JSON compliance receipt.');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('P0-4: verifies a freshly mined receipt immediately (4/4 PASS) via bulk public tail sync beyond snapshotBlockNumber with 0 targeted RPC', async () => {
+    const freshReceipt = await exportPaymentReceipt({
+      chainId: 97,
+      poolAddress: '0x30fe0EfCE7931Fb3725F136F280a9833aB880661',
+      tokenId: NATIVE_ASSET_ADDRESS,
+      toRecipientWallet: '0x90C6f39A9e1d2A9F275282f227848B1173bA0294',
+      valueWei: 3_000_000_000_000_000n,
+      amountFormatted: '0.003 tBNB',
+      txHash: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      label: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
+      noteSecret: '0x9999999999999999999999999999999999999999999999999999999999999999',
+      memo: 'Fresh Chain-97 post-snapshot receipt',
     });
 
-    expect(rootEl.textContent).toContain('REJECTED — Receipt failed cryptographic or inclusion verification');
-    expect(rootEl.textContent).toContain('Commitment not found in mirrored PoolVault state tree');
-    // Error validation banner should not render statically when textarea is non-empty
-    expect(rootEl.textContent).not.toContain('Paste a valid JSON compliance receipt.');
+    const { encodeAbiParameters, toEventSelector } = await import('viem');
+    const depositedTopic0 = toEventSelector(
+      'event Deposited(uint256 outputCommitment, address indexed asset, uint256 depositedValue, address indexed caller)',
+    );
+    const commitmentBig = BigInt(freshReceipt.note.commitment);
+    const depositedData = encodeAbiParameters(
+      [{ type: 'uint256' }, { type: 'uint256' }],
+      [commitmentBig, 3_000_000_000_000_000n],
+    );
+    const seenRpcMethods: string[] = [];
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      if (method === 'POST') {
+        const rawBody = init?.body ? String(init.body) : input instanceof Request ? await input.clone().text() : '{}';
+        const body = JSON.parse(rawBody) as { id?: number; method?: string; params?: Array<{ topics?: string[] }> };
+        if (body.method) seenRpcMethods.push(body.method);
+        if (body.method === 'eth_blockNumber') {
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: '0x90013f2' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (body.method === 'eth_getLogs') {
+          const rawT0 = body.params?.[0]?.topics?.[0];
+          const t0 = Array.isArray(rawT0) ? String(rawT0[0] ?? '') : String(rawT0 ?? '');
+          const isChain97Dep = url.includes('testnet') && t0.toLowerCase() === depositedTopic0.toLowerCase();
+          const result = isChain97Dep
+            ? [
+                {
+                  address: '0x30fe0EfCE7931Fb3725F136F280a9833aB880661',
+                  topics: [
+                    depositedTopic0,
+                    '0x000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+                    '0x000000000000000000000000c44552568173265c7c85c7dfd92a6128885cfbb0',
+                  ],
+                  data: depositedData,
+                  blockNumber: '0x90013e0',
+                  transactionHash: freshReceipt.payment.txHash,
+                  transactionIndex: '0x0',
+                  blockHash: '0x' + 'aa'.repeat(32),
+                  logIndex: '0x0',
+                  removed: false,
+                },
+              ]
+            : [];
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (body.method === 'eth_getBlockByNumber') {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: body.id ?? 1,
+              result: {
+                number: '0x90013e0',
+                hash: '0x' + 'aa'.repeat(32),
+                parentHash: '0x' + '00'.repeat(32),
+                timestamp: '0x69546000',
+                nonce: '0x0000000000000000',
+                sha3Uncles: '0x' + '00'.repeat(32),
+                logsBloom: '0x' + '00'.repeat(256),
+                transactionsRoot: '0x' + '00'.repeat(32),
+                stateRoot: '0x' + '00'.repeat(32),
+                receiptsRoot: '0x' + '00'.repeat(32),
+                miner: '0x' + '00'.repeat(20),
+                difficulty: '0x0',
+                extraData: '0x',
+                size: '0x1',
+                gasLimit: '0x1',
+                gasUsed: '0x1',
+                transactions: [],
+                uncles: [],
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+      }
+      // Snapshot stopped 50 blocks earlier (does NOT contain freshReceipt yet)
+      return new Response(
+        JSON.stringify({ snapshotBlockNumber: '151000000', deposits: [], transacts: [] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    try {
+      rootEl = document.createElement('div');
+      document.body.appendChild(rootEl);
+      reactRoot = createRoot(rootEl);
+      act(() => {
+        reactRoot!.render(<ReceiptAuditorPanel initialReceipt={freshReceipt} liveMode={true} />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 250));
+      });
+
+      expect(rootEl.textContent).toContain('VERIFIED ON-CHAIN');
+      expect(rootEl.textContent).toContain('+1 tail');
+      expect(seenRpcMethods).not.toContain('eth_call'); // 0 targeted PoolVault.commitments(c) RPC calls!
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 
   it('renders /verify PR #10 Attack Lab, Mainnet & Proofs (83 in-pool transfers, clickable BscScan links, 5 planted leak refusals), and live ASP label checks', async () => {
