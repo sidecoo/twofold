@@ -460,6 +460,11 @@ export const PR10_LIVE_PROOF = {
   announcementHash: '0xe3e4054643d75a21431f21a6ee631573cf63b3b05488cb90cc495de7685843db' as const,
   boundDataBytes: 160,
   negativeRevertsVerified: 4,
+  submissionCommentUrl: 'https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8212930926' as const,
+  authorReviewAuthor: 'siriusthemaster' as const,
+  authorReviewAt: '2026-12-30T10:00:59Z' as const,
+  authorReviewUrl: 'https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039' as const,
+  upstreamPr13Url: 'https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/13' as const,
 } as const;
 
 export const MAINNET_ANONYMITY_SNAPSHOT = {

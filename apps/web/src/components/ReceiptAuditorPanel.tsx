@@ -787,6 +787,17 @@ export function ReceiptAuditorPanel({
                   {PR10_LIVE_PROOF.boundRelayTxHash} ↗
                 </a>
               </dd>
+              <dt>PR #10 Author Review</dt>
+              <dd>
+                <a
+                  href={PR10_LIVE_PROOF.authorReviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <strong>{PR10_LIVE_PROOF.authorReviewAuthor}</strong> independently verified 160B calldata, trailing word{' '}
+                  <code>0xe3e4…43db</code> &amp; fail-closed client rule (2026-12-30) ↗
+                </a>
+              </dd>
             </dl>
           </div>
         </div>

@@ -24,8 +24,18 @@ function initialSectionFromLocation(): PrimarySection {
     if (window.location.hash.startsWith('#receipt=') || window.location.pathname.endsWith('/verify')) {
       return 'verify';
     }
+    if (window.location.hash.startsWith('#pay=')) {
+      return 'pay';
+    }
   }
   return 'pay';
+}
+
+function initialPaymentLinkFromLocation(): string | null {
+  if (typeof window !== 'undefined' && window.location.hash.startsWith('#pay=')) {
+    return window.location.href;
+  }
+  return null;
 }
 
 export interface AppProps {
@@ -35,6 +45,7 @@ export interface AppProps {
 export function App({ sessionFactory }: AppProps = {}) {
   const [mode, setMode] = useState<OperatingMode>('bsc-testnet-live');
   const [section, setSection] = useState<PrimarySection>(initialSectionFromLocation);
+  const [initialPaymentLink] = useState<string | null>(initialPaymentLinkFromLocation);
   const [activeRole, setActiveRole] = useState<ContextRole>('deposit');
   const [guardViolations, setGuardViolations] = useState<GuardViolation[]>([]);
   const [liveRequests, setLiveRequests] = useState(0);
@@ -172,6 +183,7 @@ export function App({ sessionFactory }: AppProps = {}) {
             onSelectMode={setMode}
             onLiveRequestsChange={setLiveRequests}
             sessionFactory={sessionFactory}
+            initialPaymentLink={initialPaymentLink}
           />
         )}
 

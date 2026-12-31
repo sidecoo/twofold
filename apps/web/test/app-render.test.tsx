@@ -398,4 +398,109 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it('v1.10.1 alignment: renders siriusthemaster PR #10 endorsement, 6x Local Points Estimator, 0-RPC Keystore recipient detection, Checked Payment Links, and Cold Claim public registration notice', async () => {
+    const rpcCalls: string[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST') {
+        rpcCalls.push(String(init?.body ?? ''));
+      }
+      return new Response(JSON.stringify({ status: 'ok', leaves: [], batch: { intervalSeconds: 120 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const container = mountApp();
+
+      // 1. Hero / Proof Map shows siriusthemaster PR #10 verification link
+      const pr10AuthorLink = container.querySelector(
+        'a[href="https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039"]',
+      );
+      expect(pr10AuthorLink).toBeTruthy();
+      expect(container.textContent).toContain('siriusthemaster');
+
+      // 2. Local 6x Privacy Points Estimator (default $1,000 × 30d × 6x = 180,000 pts, 0 external APIs)
+      expect(container.textContent).toContain('Local Formula Estimate');
+      expect(container.textContent).toContain('0 External API Calls');
+      expect(container.querySelector('[data-testid="points-total"]')?.textContent).toContain('180,000 pts');
+
+      // 3. Flow 2: 0-RPC Keystore registration detection for registered vs unregistered recipient
+      const sendTab = container.querySelector('#pp-tab-send') as HTMLButtonElement;
+      act(() => {
+        sendTab.click();
+      });
+      const detectBanner = () => container.querySelector('[data-testid="keystore-detect-banner"]')?.textContent ?? '';
+      expect(detectBanner()).toContain('Registered in Local Keystore Mirror (0 RPC)');
+
+      const recipInput = container.querySelector('#tx-recip') as HTMLInputElement;
+      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      act(() => {
+        nativeSetter.call(recipInput, '0x1111111111111111111111111111111111111111');
+        recipInput.dispatchEvent(new Event('input', { bubbles: true }));
+        recipInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(detectBanner()).toContain('Unregistered in Local Keystore Mirror (0 targeted RPC)');
+      // Zero targeted Keystore eth_call emitted on typing an address
+      expect(rpcCalls.filter((b) => b.includes('0x696f0061') || b.includes('0x03bb850a')).length).toBe(0);
+
+      // 4. Flow 2 Invoice: Checked Payment Link generates #pay=...&chk=..., verifies locally, and flags damage
+      const invoiceBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Signed Payment Request (EIP-712)'),
+      );
+      expect(invoiceBtn).toBeTruthy();
+      act(() => {
+        invoiceBtn!.click();
+      });
+      const signBtn = Array.from(container.querySelectorAll('button[type="submit"]')).find((b) =>
+        b.textContent?.includes('1. Sign Checked Payment Link'),
+      ) as HTMLButtonElement | undefined;
+      expect(signBtn).toBeTruthy();
+      await act(async () => {
+        signBtn!.click();
+        await new Promise((r) => setTimeout(r, 120));
+      });
+      expect(container.querySelector('[data-testid="payment-link-badge"]')?.textContent).toBe(
+        'VERIFIED PAYMENT LINK',
+      );
+      const linkTextarea = container.querySelector('#checked-pay-link') as HTMLTextAreaElement;
+      expect(linkTextarea.value).toContain('#pay=');
+      expect(linkTextarea.value).toContain('&chk=');
+
+      const damageBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Simulate Damaged Link'),
+      );
+      expect(damageBtn).toBeTruthy();
+      await act(async () => {
+        damageBtn!.click();
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      expect(container.querySelector('[data-testid="payment-link-badge"]')?.textContent).toBe(
+        'TAMPERED PAYMENT LINK',
+      );
+
+      // 5. Flow 4 Cold Claim: explicit v1.10.1 Public Registration Boundary notice
+      const wdTab = container.querySelector('#pp-tab-withdraw') as HTMLButtonElement;
+      act(() => {
+        wdTab.click();
+      });
+      const coldBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Cold register-and-withdrawal'),
+      );
+      expect(coldBtn).toBeTruthy();
+      act(() => {
+        coldBtn!.click();
+      });
+      const boundaryBox = container.querySelector('[data-testid="cold-registration-boundary"]');
+      expect(boundaryBox).toBeTruthy();
+      expect(boundaryBox!.textContent).toContain('v1.10.1 Public Registration Boundary');
+      expect(boundaryBox!.textContent).toContain('Keystore.AuthPolicySet');
+      expect(boundaryBox!.textContent).toContain('do not reuse it');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

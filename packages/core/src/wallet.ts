@@ -16,6 +16,7 @@ import {
   type ICircuitArtifacts,
   type IGroth16Prover,
   type IStorageService,
+  type ISwapQuoteProvider,
   type Note,
   type ProtocolKeys,
   type RelayerChainDetails,
@@ -78,6 +79,7 @@ import {
   type StealthRelayerHandle,
 } from './stealth.ts';
 import {
+  LIFI_DIAMOND_BSC_MAINNET,
   SwapLocalRpcInteractor,
   createChain97MockSwapQuoteProvider,
 } from './swaps.ts';
@@ -279,6 +281,10 @@ export interface CreateTwofoldWalletOptions {
   readonly forbiddenExitRole?: string;
   /** Default client-side relay fee cap in bps for withdrawals (default: 500 = 5%, max 1000). */
   readonly maxRelayFeeBps?: number;
+  /** Optional swap quote provider override (e.g. LiFiSwapQuoteProvider on BSC Mainnet). */
+  readonly swapQuoteProvider?: ISwapQuoteProvider;
+  /** Optional allowlisted LiFi-compatible swap routers decoded locally with 0 RPC leaks. */
+  readonly allowedSwapRouters?: readonly Address[];
 }
 
 export interface DepositResult {
@@ -387,6 +393,7 @@ export class TwofoldWallet {
   private readonly forbiddenExitIps: ReadonlySet<string>;
   private readonly forbiddenExitRole: string;
   private readonly defaultMaxRelayFeeBps: number;
+  private readonly allowedSwapRouters: ReadonlySet<string>;
   private exitIsolationVerified = false;
 
   private constructor(init: {
@@ -409,6 +416,7 @@ export class TwofoldWallet {
     forbiddenExitIps?: ReadonlySet<string>;
     forbiddenExitRole?: string;
     defaultMaxRelayFeeBps?: number;
+    allowedSwapRouters?: ReadonlySet<string>;
   }) {
     this.profile = init.profile;
     this.role = init.role;
@@ -430,6 +438,7 @@ export class TwofoldWallet {
     this.forbiddenExitRole =
       init.forbiddenExitRole ?? (init.role === 'deposit' ? 'spend' : init.role === 'spend' ? 'deposit' : 'other');
     this.defaultMaxRelayFeeBps = init.defaultMaxRelayFeeBps ?? DEFAULT_MAX_RELAY_FEE_BPS;
+    this.allowedSwapRouters = init.allowedSwapRouters ?? new Set<string>();
   }
 
   static async create(options: CreateTwofoldWalletOptions): Promise<TwofoldWallet> {
@@ -533,10 +542,21 @@ export class TwofoldWallet {
       });
     }
     const yieldRpcInteractor = new YieldLocalRpcInteractor(mirror.rpcInteractor(), yieldConfigs);
+    const lifiRouters: Address[] =
+      options.allowedSwapRouters && options.allowedSwapRouters.length > 0
+        ? [...options.allowedSwapRouters]
+        : profile.chainId === 56
+          ? [LIFI_DIAMOND_BSC_MAINNET]
+          : [];
     const swapRpcInteractor = new SwapLocalRpcInteractor(
       yieldRpcInteractor,
       profile.swaps ? [profile.swaps.mockRouter] : [],
+      lifiRouters,
     );
+    const allowedSwapRouters = new Set<string>([
+      ...(profile.swaps ? [profile.swaps.mockRouter.toLowerCase()] : []),
+      ...lifiRouters.map((r) => r.toLowerCase()),
+    ]);
 
     // Only `spend` contexts talk to the relayer; `deposit` contexts send 0 requests to the relayer (SPEC G3).
     let relayerDetails: RelayerChainDetails<Address> | undefined;
@@ -648,7 +668,9 @@ export class TwofoldWallet {
       builder = builder.withYieldDeployments([y]);
     }
 
-    if (profile.swaps) {
+    if (options.swapQuoteProvider) {
+      builder = builder.withSwapQuoteProvider(options.swapQuoteProvider);
+    } else if (profile.swaps) {
       builder = builder.withSwapQuoteProvider(
         createChain97MockSwapQuoteProvider({ mockRouterAddress: profile.swaps.mockRouter }),
       );
@@ -676,6 +698,7 @@ export class TwofoldWallet {
       forbiddenExitIps,
       forbiddenExitRole: options.forbiddenExitRole,
       defaultMaxRelayFeeBps,
+      allowedSwapRouters,
     });
   }
 
@@ -1577,11 +1600,11 @@ export class TwofoldWallet {
       throw new RelayQuoteError(`relayer swap quote minOutputAmount must be positive, got ${quote.minOutputAmount}`);
     }
     if (
-      this.profile.swaps &&
-      quote.swapTarget.toLowerCase() !== this.profile.swaps.mockRouter.toLowerCase()
+      this.allowedSwapRouters.size > 0 &&
+      !this.allowedSwapRouters.has(quote.swapTarget.toLowerCase())
     ) {
       throw new RelayQuoteError(
-        `relayer swapTarget ${quote.swapTarget} does not match configured router ${this.profile.swaps.mockRouter}`,
+        `relayer swapTarget ${quote.swapTarget} is not in allowlisted swap routers`,
       );
     }
 

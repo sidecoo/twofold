@@ -424,6 +424,36 @@ export class BrowserLiveSession {
     return wallet.isKeystoreRegistered();
   }
 
+  /**
+   * Lists Keystore accounts already present in any initialized local Chain Mirror
+   * strictly in memory (0 network / targeted RPC calls).
+   */
+  async getMirroredKeystoreAccounts(): Promise<
+    ReadonlyArray<{
+      readonly address: Address;
+      readonly hasAuthPolicy: boolean;
+      readonly hasViewingKey: boolean;
+      readonly viewingKey: Hex;
+    }>
+  > {
+    const out: Array<{
+      readonly address: Address;
+      readonly hasAuthPolicy: boolean;
+      readonly hasViewingKey: boolean;
+      readonly viewingKey: Hex;
+    }> = [];
+    const settled = await Promise.allSettled([
+      this.depositWalletPromise ?? Promise.resolve(undefined),
+      this.spendWalletPromise ?? Promise.resolve(undefined),
+    ]);
+    for (const item of settled) {
+      if (item.status === 'fulfilled' && item.value?.mirror) {
+        out.push(...item.value.mirror.listMirroredKeystoreAccounts());
+      }
+    }
+    return out;
+  }
+
   async depositNative(amountWei: bigint): Promise<LiveDepositOutcome> {
     const wallet = await this.getDepositWallet();
     await wallet.sync();

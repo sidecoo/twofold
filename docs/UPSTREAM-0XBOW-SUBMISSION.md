@@ -40,6 +40,11 @@ Executed against `0x81f4489C49a4A3A70223AfA1C36545BaC45884e5` using the exact sa
 
 On the wallet side, client code should fail closed when `bindAnnouncement: true` is requested against a pre-PR `#10` relayer that still signs 128B `feeCommitment.data` payloads (refusing rather than mutating the relayer-signed payload or falsely reporting bound status).
 
+### Independent Verification by PR `#10` Author (`siriusthemaster`)
+
+- **Reply URL:** [`https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039`](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039) (`2026-12-30T10:00:59Z`)
+- **Summary of Public Verification:** PR `#10` author `siriusthemaster` independently inspected Twofold's Chain-97 Sourcify `exact_match` contract (`0x81f4489C49a4A3A70223AfA1C36545BaC45884e5`) and bound relay transaction (`0xf545efcb604a50e63b2d73ba07dfdb088b4e80dbd2fe8b4400b7f6192a5b6436`), confirmed the 160-byte calldata and trailing word `0xe3e4054643d75a21431f21a6ee631573cf63b3b05488cb90cc495de7685843db == keccak256(abi.encode(announcement))` for the scheme-1 announcement in the same transaction, and agreed that wallets must refuse rather than mutate a 128-byte relayer payload or falsely report bound status when `bindAnnouncement` is requested.
+
 ---
 
 ## 2. Pull Request `#13` on `0xbow-io/privacy-pools-v2-monorepo`: SDK `1.1.0` Native Yield Deposit Emits Targeted `ppWETH.allowance(owner, entrypoint)` RPC Read (`0xdd62ed3e`)

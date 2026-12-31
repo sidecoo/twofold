@@ -88,6 +88,16 @@ export interface ChainMirror {
     verify(): Promise<void>;
 }
 
+export interface LocalKeystoreRegistration {
+    readonly address: Address;
+    readonly registered: boolean;
+    readonly hasAuthPolicy: boolean;
+    readonly hasViewingKey: boolean;
+    readonly viewingKey: Hex;
+    readonly syncedTo: bigint;
+    readonly targetedRpcCalls: 0;
+}
+
 const UPSTREAM_ATTEMPTS = 3;
 
 export class Mirror implements ChainMirror {
@@ -173,6 +183,71 @@ export class Mirror implements ChainMirror {
             ragequits: this.poolState.ragequits,
             syncedTo: this.synced,
         };
+    }
+
+    /**
+     * Strictly synchronous 0-RPC inspection of whether an account is registered in the
+     * already-synced local Keystore mirror (never emits `Keystore.nullifyingKeys` or
+     * `Keystore.viewingKeys` RPC calls).
+     */
+    inspectLocalKeystoreRegistration(account: string): LocalKeystoreRegistration {
+        const addr = account.toLowerCase();
+        const directNk = this.keystoreState.nullifyingKeys.get(addr);
+        let hasAuthPolicy = directNk !== undefined && directNk !== 0n;
+        if (!hasAuthPolicy) {
+            const hint = this.localAuthHints.get(addr);
+            if (hint) {
+                const expectedLeaf = this.hasher.authLeaf(addr, hint.nullifyingKeyHash, hint.authDigest);
+                if (this.keystoreState.hasLeaf(expectedLeaf)) {
+                    hasAuthPolicy = true;
+                }
+            }
+        }
+        const vk = this.keystoreState.viewingKeys.get(addr) ?? ZERO_BYTES32;
+        const hasViewingKey = vk.toLowerCase() !== ZERO_BYTES32;
+        return {
+            address: addr as Address,
+            registered: hasAuthPolicy || hasViewingKey,
+            hasAuthPolicy,
+            hasViewingKey,
+            viewingKey: vk,
+            syncedTo: this.synced,
+            targetedRpcCalls: 0,
+        };
+    }
+
+    /**
+     * Lists every account currently present in the local mirrored Keystore state (0 RPC calls).
+     */
+    listMirroredKeystoreAccounts(): ReadonlyArray<{
+        readonly address: Address;
+        readonly hasAuthPolicy: boolean;
+        readonly hasViewingKey: boolean;
+        readonly viewingKey: Hex;
+    }> {
+        const seen = new Set<string>([
+            ...this.keystoreState.nullifyingKeys.keys(),
+            ...this.keystoreState.viewingKeys.keys(),
+            ...this.localAuthHints.keys(),
+        ]);
+        const out: Array<{
+            readonly address: Address;
+            readonly hasAuthPolicy: boolean;
+            readonly hasViewingKey: boolean;
+            readonly viewingKey: Hex;
+        }> = [];
+        for (const addr of seen) {
+            const info = this.inspectLocalKeystoreRegistration(addr);
+            if (info.registered) {
+                out.push({
+                    address: info.address,
+                    hasAuthPolicy: info.hasAuthPolicy,
+                    hasViewingKey: info.hasViewingKey,
+                    viewingKey: info.viewingKey,
+                });
+            }
+        }
+        return out;
     }
 
     rpcInteractor(): IRPCInteractor {

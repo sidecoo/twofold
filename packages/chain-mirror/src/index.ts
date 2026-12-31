@@ -1,5 +1,5 @@
 export { createChainMirror, Mirror, viemBlockSource } from "./mirror.js";
-export type { BlockTimestampSource, ChainMirror, MirrorDeployment, MirrorOptions } from "./mirror.js";
+export type { BlockTimestampSource, ChainMirror, LocalKeystoreRegistration, MirrorDeployment, MirrorOptions } from "./mirror.js";
 export { MirrorRPCInteractor } from "./interactor.js";
 export { ChainMirrorError, MirrorConfigError, MirrorNotSynced, MirrorVerificationFailed, UserSpecificReadRefused } from "./errors.js";
 export { FileStore, IndexedDBStore, MemoryStore } from "./store.js";

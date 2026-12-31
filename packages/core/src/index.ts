@@ -78,15 +78,50 @@ export {
 export type { VerifiedAssociationSet, LocalApprovalResult } from './approval.ts';
 
 export {
+  CHECKED_PAYMENT_LINK_VERSION,
   PAYMENT_REQUEST_EIP712_TYPES,
+  computePaymentLinkChecksum,
+  encodeCheckedPaymentLink,
+  parseCheckedPaymentLink,
+  precheckCheckedPaymentLink,
   signPaymentRequest,
   verifySignedPaymentRequest,
 } from './payment-request.ts';
 export type {
+  CheckedPaymentLinkEnvelope,
+  CheckedPaymentLinkReport,
+  CheckedPaymentLinkStatus,
+  EncodedCheckedPaymentLink,
   KeystoreMirrorReader,
+  ParsedCheckedPaymentLink,
+  PaymentLinkCheckItem,
   SignedPaymentRequest,
   VerifiedPaymentRequest,
 } from './payment-request.ts';
+
+export {
+  LocalKeystoreDirectory,
+  isValidEvmAddress,
+} from './keystore-directory.ts';
+export type {
+  KeystoreEntrySource,
+  KeystoreLookupResult,
+  KeystoreLookupStatus,
+  LocalKeystoreEntry,
+  MirrorKeystoreSnapshotLike,
+} from './keystore-directory.ts';
+
+export {
+  PRIVACY_POINTS_TIERS,
+  resolvePrivacyPointsTier,
+  estimatePrivacyPoints,
+} from './privacy-points.ts';
+export type {
+  PrivacyPointsEstimate,
+  PrivacyPointsPositionEstimate,
+  PrivacyPointsPositionInput,
+  PrivacyPointsTier,
+} from './privacy-points.ts';
 
 export {
   formatShape,
@@ -107,13 +142,19 @@ export type { StealthTarget, StealthRelayerHandle, DiscoveredStealthPayment } fr
 
 export {
   EXTRACT_GENERIC_SWAP_PARAMS_ABI,
+  LIFI_DIAMOND_BSC_MAINNET,
   MOCK_ROUTER_ABI,
   SELECTOR_EXTRACT_GENERIC_SWAP_PARAMS,
+  decodeLiFiGenericSwapCalldata,
   decodeMockRouterCalldata,
   SwapLocalRpcInteractor,
   createChain97MockSwapQuoteProvider,
 } from './swaps.ts';
-export type { DecodedMockSwapCalldata, Chain97MockSwapProviderConfig } from './swaps.ts';
+export type {
+  DecodedLiFiGenericSwapCalldata,
+  DecodedMockSwapCalldata,
+  Chain97MockSwapProviderConfig,
+} from './swaps.ts';
 
 export {
   RECEIPT_TYPE,

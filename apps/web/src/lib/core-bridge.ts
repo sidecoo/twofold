@@ -41,16 +41,40 @@ import {
   type SpendShapeRecord,
 } from '@twofold/core/shape.ts';
 import {
+  CHECKED_PAYMENT_LINK_VERSION,
+  computePaymentLinkChecksum,
+  encodeCheckedPaymentLink,
+  parseCheckedPaymentLink,
+  precheckCheckedPaymentLink,
   signPaymentRequest,
   verifySignedPaymentRequest,
+  type CheckedPaymentLinkReport,
+  type EncodedCheckedPaymentLink,
   type SignedPaymentRequest,
   type VerifiedPaymentRequest,
 } from '@twofold/core/payment-request.ts';
+import {
+  LocalKeystoreDirectory,
+  isValidEvmAddress,
+  type KeystoreLookupResult,
+  type LocalKeystoreEntry,
+} from '@twofold/core/keystore-directory.ts';
+import {
+  PRIVACY_POINTS_TIERS,
+  estimatePrivacyPoints,
+  resolvePrivacyPointsTier,
+  type PrivacyPointsEstimate,
+  type PrivacyPointsPositionInput,
+  type PrivacyPointsTier,
+} from '@twofold/core/privacy-points.ts';
 import { deriveStealthPaymentTarget } from '@twofold/core/stealth.ts';
 import {
+  LIFI_DIAMOND_BSC_MAINNET,
   SwapLocalRpcInteractor,
   createChain97MockSwapQuoteProvider,
+  decodeLiFiGenericSwapCalldata,
   decodeMockRouterCalldata,
+  type DecodedLiFiGenericSwapCalldata,
   type DecodedMockSwapCalldata,
 } from '@twofold/core/swaps.ts';
 import {
@@ -125,6 +149,7 @@ import { LIVE_CHAIN97_DEPLOYMENT } from '../data/captures.ts';
 export {
   BSC_MAINNET_PPUSDT_YIELD,
   BSC_MAINNET_READONLY_PROFILE,
+  CHECKED_PAYMENT_LINK_VERSION,
   DEFAULT_DOH_ENDPOINTS,
   DEFAULT_RELAYER_TRANSFER_CALLERS,
   DENIED_SELECTORS,
@@ -132,8 +157,11 @@ export {
   EgressRefused,
   ExitIpCollisionError,
   InvalidPaymentRequestError,
+  LIFI_DIAMOND_BSC_MAINNET,
   LOCAL_YIELD_SELECTORS,
+  LocalKeystoreDirectory,
   NATIVE_ASSET_ADDRESS,
+  PRIVACY_POINTS_TIERS,
   ShapeTracker,
   SwapLocalRpcInteractor,
   TARGETED_POOL_SELECTORS,
@@ -141,6 +169,7 @@ export {
   calcVettingFee,
   checkLabelReuseForRecipient,
   computeApprovalLeaf,
+  computePaymentLinkChecksum,
   countDistinctLabels,
   countTargetedPoolReads,
   createBscMainnetProfile,
@@ -150,17 +179,24 @@ export {
   createEphemeralWalletSigner,
   createProfileEgressPolicy,
   isTransientAspRootMismatch,
+  isValidEvmAddress,
+  decodeLiFiGenericSwapCalldata,
   decodeMockRouterCalldata,
   decodeReceiptFragment,
   deriveStealthPaymentTarget,
   deriveTwofoldKeys,
+  encodeCheckedPaymentLink,
   encodeReceiptFragment,
   erc4626PreviewDeposit,
   erc4626PreviewRedeem,
+  estimatePrivacyPoints,
   exportPaymentReceipt,
   formatEther,
   formatShape,
+  parseCheckedPaymentLink,
   parseEther,
+  precheckCheckedPaymentLink,
+  resolvePrivacyPointsTier,
   routerQuote,
   routerQuoteWithdraw,
   selectNotesForSpend,
@@ -197,19 +233,27 @@ export type {
   BatchWithdrawalPlan,
   BoundAnnouncement,
   ChainProfile,
+  CheckedPaymentLinkReport,
   ContextRole,
+  DecodedLiFiGenericSwapCalldata,
   DecodedMockSwapCalldata,
+  EncodedCheckedPaymentLink,
   EphemeralWalletHandle,
   EthbeatComparisonRow,
   Guard,
   GuardViolation,
   IntL06aAttackId,
   IntL06aSimulationResult,
+  KeystoreLookupResult,
+  LocalKeystoreEntry,
   MainnetReadonlyOverview,
   Note,
   PaymentReceiptV1,
   PayoutRouting,
   PqaiWatchReport,
+  PrivacyPointsEstimate,
+  PrivacyPointsPositionInput,
+  PrivacyPointsTier,
   RawPublicEventSnapshot,
   ReceiptVerificationResult,
   SignedPaymentRequest,
@@ -333,7 +377,11 @@ export async function createDemoSignedPaymentRequest(args: {
   amountBnb: string;
   memo: string;
   expiresInMinutes: number;
+  chainId?: number;
+  keystoreAddress?: Address;
 }): Promise<SignedPaymentRequest> {
+  const targetChainId = args.chainId ?? DEFAULT_TESTNET_PROFILE.chainId;
+  const targetKeystore = args.keystoreAddress ?? DEFAULT_TESTNET_PROFILE.deployment.keystore;
   const wei = parseEther(args.amountBnb);
   const expiresAtMs = Date.now() + Math.max(1, args.expiresInMinutes) * 60_000;
   const randomBytes = new Uint8Array(32);
@@ -342,7 +390,7 @@ export async function createDemoSignedPaymentRequest(args: {
 
   const sdkRequest: PaymentRequest<Address> = {
     version: '1',
-    chainId: DEFAULT_TESTNET_PROFILE.chainId,
+    chainId: targetChainId,
     tokenId: NATIVE_ASSET_ADDRESS as Address,
     amount: wei.toString(),
     paymentId: randHex,
@@ -362,8 +410,8 @@ export async function createDemoSignedPaymentRequest(args: {
           params as Parameters<typeof DEMO_RECIPIENT_ACCOUNT.signTypedData>[0],
         ),
     },
-    chainId: DEFAULT_TESTNET_PROFILE.chainId,
-    keystoreAddress: DEFAULT_TESTNET_PROFILE.deployment.keystore,
+    chainId: targetChainId,
+    keystoreAddress: targetKeystore,
     keystoreViewingKey: SESSION_INVOICE_VIEWING_KEY,
     sdkRequest,
     expiresAtMs,
@@ -374,11 +422,12 @@ export async function createDemoSignedPaymentRequest(args: {
 /** Real EIP-712 + local Keystore mirror verification using @twofold/core verifySignedPaymentRequest(). */
 export async function verifyDemoPaymentRequest(
   signed: SignedPaymentRequest,
+  opts?: { expectedChainId?: number; expectedKeystoreAddress?: Address },
 ): Promise<VerifiedPaymentRequest> {
   return verifySignedPaymentRequest({
     signed,
-    expectedChainId: DEFAULT_TESTNET_PROFILE.chainId,
-    expectedKeystoreAddress: DEFAULT_TESTNET_PROFILE.deployment.keystore,
+    expectedChainId: opts?.expectedChainId ?? DEFAULT_TESTNET_PROFILE.chainId,
+    expectedKeystoreAddress: opts?.expectedKeystoreAddress ?? DEFAULT_TESTNET_PROFILE.deployment.keystore,
     mirror: {
       async nullifyingKeyHash(account: string): Promise<bigint> {
         return account.toLowerCase() === DEMO_RECIPIENT_ACCOUNT.address.toLowerCase()
@@ -391,6 +440,36 @@ export async function verifyDemoPaymentRequest(
           : (('0x' + '00'.repeat(32)) as Hex);
       },
     },
+  });
+}
+
+/** Runs local 0-RPC v1.10.1 Checked Payment Link precheck against active chain/pool/keystore bindings. */
+export async function precheckBrowserPaymentLink(args: {
+  readonly input: string;
+  readonly expectedChainId: number;
+  readonly expectedPoolAddress: Address;
+  readonly expectedKeystoreAddress: Address;
+  readonly includeDemoMirror?: boolean;
+}): Promise<CheckedPaymentLinkReport> {
+  return precheckCheckedPaymentLink({
+    input: args.input,
+    expectedChainId: args.expectedChainId,
+    expectedPoolAddress: args.expectedPoolAddress,
+    expectedKeystoreAddress: args.expectedKeystoreAddress,
+    mirror: args.includeDemoMirror
+      ? {
+          async nullifyingKeyHash(account: string): Promise<bigint> {
+            return account.toLowerCase() === DEMO_RECIPIENT_ACCOUNT.address.toLowerCase()
+              ? SESSION_INVOICE_NULLIFYING_HASH
+              : 0n;
+          },
+          async viewingKey(account: string): Promise<Hex> {
+            return account.toLowerCase() === DEMO_RECIPIENT_ACCOUNT.address.toLowerCase()
+              ? SESSION_INVOICE_VIEWING_KEY
+              : (('0x' + '00'.repeat(32)) as Hex);
+          },
+        }
+      : undefined,
   });
 }
 

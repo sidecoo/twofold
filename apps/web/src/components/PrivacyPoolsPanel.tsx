@@ -8,9 +8,11 @@ import {
   DEMO_RECIPIENT_ACCOUNT,
   DEMO_RECIPIENT_VIEWING_KEY,
   LOCAL_YIELD_SELECTORS,
+  LocalKeystoreDirectory,
   MAX_RELAY_BATCH,
   NATIVE_ASSET_ADDRESS,
   POOL_ROOT_HISTORY_SIZE,
+  PRIVACY_POINTS_TIERS,
   ShapeTracker,
   buildSampleComplianceReceipt,
   checkLabelReuseForRecipient,
@@ -23,6 +25,8 @@ import {
   createDemoSignedPaymentRequest,
   decodeMockRouterCalldata,
   deriveStealthPaymentTarget,
+  encodeCheckedPaymentLink,
+  estimatePrivacyPoints,
   evaluateSpendPrivacyAdvisory,
   formatEther,
   formatShape,
@@ -30,11 +34,14 @@ import {
   parseEther,
   parseStealthMetaUri,
   planBatchWithdrawal,
+  precheckBrowserPaymentLink,
   selectNotesForSpend,
   verifyDemoPaymentRequest,
   type BatchWithdrawalPlan,
+  type CheckedPaymentLinkReport,
   type ContextRole,
   type DecodedMockSwapCalldata,
+  type EncodedCheckedPaymentLink,
   type Note,
   type PaymentReceiptV1,
   type SignedPaymentRequest,
@@ -97,6 +104,7 @@ interface PrivacyPoolsPanelProps {
   onSelectMode?: (mode: OperatingMode) => void;
   onLiveRequestsChange?: (count: number) => void;
   sessionFactory?: LiveSessionFactory;
+  initialPaymentLink?: string | null;
 }
 
 const RECORDED_I1_ASP_LEAF_HEX =
@@ -189,9 +197,12 @@ export function PrivacyPoolsPanel({
   onSelectMode,
   onLiveRequestsChange,
   sessionFactory = defaultLiveSessionFactory,
+  initialPaymentLink = null,
 }: PrivacyPoolsPanelProps) {
-  const [activeTab, setActiveTab] = useState<FlowTabId>(activeSection === 'swap-earn' ? 'swap' : 'deposit');
-  const [sendSubMode, setSendSubMode] = useState<SendSubMode>('transfer');
+  const [activeTab, setActiveTab] = useState<FlowTabId>(
+    initialPaymentLink ? 'send' : activeSection === 'swap-earn' ? 'swap' : 'deposit',
+  );
+  const [sendSubMode, setSendSubMode] = useState<SendSubMode>(initialPaymentLink ? 'invoice' : 'transfer');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Sync top-level nav (`Pay` vs `Swap & Earn`) with wallet flow tabs
@@ -448,6 +459,19 @@ export function PrivacyPoolsPanel({
     try {
       const notes = await engine.syncNotes();
       setLiveNotes([...notes]);
+      const mirroredAccounts = await engine.getMirroredKeystoreAccounts().catch(() => []);
+      for (const acct of mirroredAccounts) {
+        keystoreDirRef.current?.upsert({
+          address: acct.address,
+          hasAuthPolicy: acct.hasAuthPolicy,
+          hasViewingKey: acct.hasViewingKey,
+          viewingKey: acct.viewingKey,
+          source: 'mirror',
+        });
+      }
+      if (mirroredAccounts.length > 0) {
+        setKeystoreDirVersion((v) => v + 1);
+      }
       reportEgressStats();
       setWalletNotice(`Local Chain Mirror verified & synced: ${notes.length} shielded note(s) discovered (0 targeted pool RPC reads).`);
     } catch (err) {
@@ -536,6 +560,61 @@ export function PrivacyPoolsPanel({
   const nativeUnit = mode === 'bsc-mainnet-live' ? 'BNB' : 'tBNB';
   const isLiveWritable =
     mode === 'bsc-testnet-live' || (mode === 'bsc-mainnet-live' && mainnetConnected);
+
+  // Local 0-RPC Keystore Registration Directory (v1.10.0 instant unregistered-recipient detection)
+  const keystoreDirRef = useRef<LocalKeystoreDirectory | null>(null);
+  if (!keystoreDirRef.current) {
+    keystoreDirRef.current = new LocalKeystoreDirectory([
+      {
+        address: CHAIN97_REGISTERED_RECIPIENT,
+        hasAuthPolicy: true,
+        hasViewingKey: true,
+        viewingKey: ('0x' + '01'.repeat(32)) as Hex,
+        source: 'known-deployment',
+      },
+      {
+        address: DEMO_RECIPIENT_ACCOUNT.address as Address,
+        hasAuthPolicy: true,
+        hasViewingKey: true,
+        viewingKey: DEMO_RECIPIENT_VIEWING_KEY,
+        source: 'session',
+      },
+    ]);
+  }
+  const [keystoreDirVersion, setKeystoreDirVersion] = useState(0);
+
+  // Local 6x Privacy Points Estimator state (v1.10.0 — strictly on-device, 0 external APIs)
+  const [pointsHoldDays, setPointsHoldDays] = useState<number>(30);
+  const [pointsTvlUsd, setPointsTvlUsd] = useState<number>(4_500_000); // Under $10M -> 6x early tier
+  const [pointsRefBnbUsd, setPointsRefBnbUsd] = useState<number>(600);
+
+  const privacyPointsEstimate = useMemo(() => {
+    const refUsd = Number.isFinite(pointsRefBnbUsd) && pointsRefBnbUsd > 0 ? pointsRefBnbUsd : 600;
+    const positions =
+      activeNotes.length > 0
+        ? activeNotes.map((n, idx) => ({
+            id: String(n.commitment).slice(0, 10) || `note-${idx + 1}`,
+            symbol: nativeUnit,
+            amount: Number(formatEther(BigInt(n.value))),
+            usdPrice: refUsd,
+            daysHeld: pointsHoldDays,
+          }))
+        : [
+            {
+              id: 'example-position',
+              symbol: 'USD-equiv',
+              amount: 1000,
+              usdPrice: 1,
+              daysHeld: pointsHoldDays,
+            },
+          ];
+    return estimatePrivacyPoints({
+      positions,
+      poolTvlUsd: pointsTvlUsd,
+    });
+  }, [activeNotes, nativeUnit, pointsHoldDays, pointsTvlUsd, pointsRefBnbUsd]);
+
+  const activeProfile = mode === 'bsc-mainnet-live' ? BSC_MAINNET_READONLY_PROFILE : DEFAULT_TESTNET_PROFILE;
 
   // Guard #4: Track labels already paid to a specific recipient in this session
   const [usedLabelsByRecipient, setUsedLabelsByRecipient] = useState<Map<string, Set<string>>>(() => new Map());
@@ -681,6 +760,10 @@ export function PrivacyPoolsPanel({
         });
       }
       if (walletAddress) {
+        keystoreDirRef.current?.markRegistered(walletAddress, { source: 'session' });
+        setKeystoreDirVersion((v) => v + 1);
+      }
+      if (walletAddress) {
         void readPublicWalletBalances(walletAddress, walletChainId)
           .then((bals) => {
             setPublicBalances({
@@ -719,6 +802,13 @@ export function PrivacyPoolsPanel({
   const [transferPreview, setTransferPreview] = useState<{ text: string; txHash?: Hex; explorerUrl?: string; ok: boolean } | null>(null);
   const [labelReuseWarning, setLabelReuseWarning] = useState<string | null>(null);
 
+  // Instant 0-RPC Keystore registration lookup as the user edits the recipient address
+  const recipientKeystoreStatus = useMemo(
+    () => keystoreDirRef.current!.lookup(transferRecipient),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [transferRecipient, keystoreDirVersion],
+  );
+
   const shapeHistogram = useMemo(() => {
     const tracker = new ShapeTracker(shapeRecords);
     return tracker.histogram();
@@ -740,12 +830,36 @@ export function PrivacyPoolsPanel({
   const [reqAmount, setReqAmount] = useState('0.001');
   const [reqMemo, setReqMemo] = useState('Milestone 2 design invoice #402');
   const [signedReq, setSignedReq] = useState<SignedPaymentRequest | null>(null);
+  const [checkedLink, setCheckedLink] = useState<EncodedCheckedPaymentLink | null>(null);
+  const [pastedPayLink, setPastedPayLink] = useState<string>(initialPaymentLink ?? '');
+  const [linkPrecheck, setLinkPrecheck] = useState<CheckedPaymentLinkReport | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [verifyOutcome, setVerifyOutcome] = useState<{
     ok: boolean;
     message: string;
     verified?: VerifiedPaymentRequest;
   } | null>(null);
+
+  const runLinkPrecheck = async (rawLink: string) => {
+    if (!rawLink.trim()) {
+      setLinkPrecheck(null);
+      return;
+    }
+    const report = await precheckBrowserPaymentLink({
+      input: rawLink,
+      expectedChainId: activeProfile.chainId,
+      expectedPoolAddress: activeProfile.deployment.poolVault,
+      expectedKeystoreAddress: activeProfile.deployment.keystore,
+    });
+    setLinkPrecheck(report);
+  };
+
+  useEffect(() => {
+    if (initialPaymentLink) {
+      void runLinkPrecheck(initialPaymentLink);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPaymentLink]);
 
   const handleRegenerateRandomBob = () => {
     const next = generateFreshSessionRecipient();
@@ -783,6 +897,7 @@ export function PrivacyPoolsPanel({
   // P0-5 / W3 fix: default to 'standard' (relayWithdraw) because Flow 1 deposit registers Keystore;
   // SDK refuses registerAndWithdraw ('cold') once an account is already registered.
   const [withdrawKind, setWithdrawKind] = useState<'standard' | 'cold'>('standard');
+  const [coldRegAck, setColdRegAck] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('0.0026');
   const [withdrawRecipient, setWithdrawRecipient] = useState<string>(() => freshRecipient.payoutAddress);
   const [exactRecipientPayout, setExactRecipientPayout] = useState(true);
@@ -1262,11 +1377,43 @@ export function PrivacyPoolsPanel({
         amountBnb: reqAmount,
         memo: reqMemo,
         expiresInMinutes: 60,
+        chainId: activeProfile.chainId,
+        keystoreAddress: activeProfile.deployment.keystore,
       });
       setSignedReq(signed);
+      const baseUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${window.location.pathname}`
+          : 'https://twofold.sidecoo.com/';
+      const encoded = encodeCheckedPaymentLink({
+        signed,
+        poolAddress: activeProfile.deployment.poolVault,
+        baseUrl,
+      });
+      setCheckedLink(encoded);
+      setPastedPayLink(encoded.url);
+      await runLinkPrecheck(encoded.url);
     } catch (err) {
       setVerifyOutcome({ ok: false, message: err instanceof Error ? err.message : String(err) });
     }
+  };
+
+  const handleCopyCheckedLink = async () => {
+    if (!checkedLink) return;
+    try {
+      await navigator.clipboard.writeText(checkedLink.url);
+      setCopyStatus('Copied Checked Payment Link (#pay=…&chk=…) to clipboard.');
+    } catch {
+      setCopyStatus('Clipboard unavailable — copy directly from the Checked Payment Link field below.');
+    }
+  };
+
+  const handleSimulateTamperedLink = () => {
+    if (!checkedLink) return;
+    // Flip a character in the checksum to simulate link truncation / transit corruption
+    const damaged = `${checkedLink.url.slice(0, -1)}${checkedLink.url.endsWith('a') ? 'b' : 'a'}`;
+    setPastedPayLink(damaged);
+    void runLinkPrecheck(damaged);
   };
 
   const handleCopyPaymentRequest = async () => {
@@ -1297,7 +1444,10 @@ export function PrivacyPoolsPanel({
       ? { ...signedReq, memo: `${signedReq.memo} [TAMPERED]` }
       : signedReq;
     try {
-      const verified = await verifyDemoPaymentRequest(candidate);
+      const verified = await verifyDemoPaymentRequest(candidate, {
+        expectedChainId: activeProfile.chainId,
+        expectedKeystoreAddress: activeProfile.deployment.keystore,
+      });
       setVerifyOutcome({
         ok: true,
         message: `VERIFIED — EIP-712 signer ${verified.recipient} matches mirrored Keystore viewingKey & active auth policy (0 RPC reads). Ready to relay ${formatEther(verified.amount)} BNB.`,
@@ -1503,7 +1653,11 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--mainnet">15% Privacy</span>
                 <span>
-                  0 targeted shielded-pool RPC reads (vs 49–53 SDK baseline), Chain-97 PR #10 160B binding (4/4 reverts), 5-Guard Shield,{' '}
+                  0 targeted shielded-pool RPC reads (vs 49–53 SDK baseline), Chain-97 PR #10 160B binding (4/4 reverts ·{' '}
+                  <a href={PR10_LIVE_PROOF.authorReviewUrl} target="_blank" rel="noopener noreferrer">
+                    <strong>verified by PR #10 author {PR10_LIVE_PROOF.authorReviewAuthor} ↗</strong>
+                  </a>
+                  ), 5-Guard Shield,{' '}
                   {onOpenVerify ? (
                     <button type="button" className="link-btn" onClick={onOpenVerify}>
                       Open /verify Attack Lab ↗
@@ -1514,7 +1668,11 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--neutral">10% Execution</span>
                 <span>
-                  239 automated tests across 6 workspaces, self-operated Oracle ASP &amp; Relayer,{' '}
+                  Aligned with <strong>@0xprivacypools v1.10.1</strong> (Checked Payment Links, 0-RPC Keystore detect, local 6x Points, Cold Claim boundary),{' '}
+                  <a href={PR10_LIVE_PROOF.upstreamPr13Url} target="_blank" rel="noopener noreferrer">
+                    0xbow PR #13 ↗
+                  </a>
+                  , self-operated Oracle ASP &amp; Relayer,{' '}
                   {onOpenAuditEvidence ? (
                     <button type="button" className="link-btn" onClick={onOpenAuditEvidence}>
                       Open Live Mainnet Monitor ({MAINNET_ANONYMITY_SNAPSHOT.inPoolTransfers} In-Pool Txs) ↗
@@ -1522,6 +1680,15 @@ export function PrivacyPoolsPanel({
                   ) : null}
                 </span>
               </div>
+            </div>
+            <div className="callout callout--deposit mt-sm" role="note">
+              <strong>Upstream Peer Review (2026-12-30):</strong> 0xbow PR #10 author{' '}
+              <code>{PR10_LIVE_PROOF.authorReviewAuthor}</code> independently verified Twofold&apos;s Chain-97 Sourcify{' '}
+              <code>exact_match</code> deployment (<code>0x81f4…84e5</code>), 160B calldata trailing hash{' '}
+              <code>0xe3e4…43db</code>, and fail-closed client rule:{' '}
+              <a href={PR10_LIVE_PROOF.authorReviewUrl} target="_blank" rel="noopener noreferrer">
+                Read public verification on 0xbow-io/privacy-pools-v2-monorepo#10 ↗
+              </a>
             </div>
           </div>
         </details>
@@ -1621,6 +1788,95 @@ export function PrivacyPoolsPanel({
             </span>
           </div>
         </div>
+
+        {/* Portfolio Local 6x Privacy Points Estimator (0xbow v1.10.0 · 0 External APIs) */}
+        <details className="disclosure-card mt-sm" open>
+          <summary>
+            <span>
+              Privacy Points Estimator ({privacyPointsEstimate.currentTier.multiplier}x Early Rate ·{' '}
+              <strong className="mono">{privacyPointsEstimate.totalEstimatedPoints.toLocaleString('en-US')} pts</strong> ·{' '}
+              Local Formula Estimate · 0 External APIs)
+            </span>
+          </summary>
+          <div className="disclosure-body">
+            <div className="btn-row mb-sm">
+              <span className="badge badge--deposit">Local Formula Estimate</span>
+              <span className="badge badge--mainnet">{privacyPointsEstimate.currentTier.label}</span>
+              <span className="badge badge--neutral">0 External API Calls · Computed On-Device</span>
+              {activeNotes.length === 0 && (
+                <span className="badge badge--spend">Previewing $1,000 Example (0 Active Notes)</span>
+              )}
+            </div>
+            <div className="grid-2">
+              <div className="tabpanel-inner">
+                <div className="field">
+                  <label htmlFor="pts-days">
+                    Shielded Hold Duration: <strong className="mono">{pointsHoldDays} day(s)</strong>
+                  </label>
+                  <input
+                    id="pts-days"
+                    type="range"
+                    min={1}
+                    max={180}
+                    step={1}
+                    value={pointsHoldDays}
+                    onChange={(e) => setPointsHoldDays(Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="pts-ref-usd">Local Reference {nativeUnit} Price (USD · Never Fetched Externally)</label>
+                  <input
+                    id="pts-ref-usd"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step={10}
+                    value={pointsRefBnbUsd}
+                    onChange={(e) => setPointsRefBnbUsd(Number(e.target.value))}
+                  />
+                </div>
+                <div className="btn-row" role="group" aria-label="Privacy Pools v2 TVL tier">
+                  {PRIVACY_POINTS_TIERS.map((t) => {
+                    const representativeTvl =
+                      t.id === 'early-6x'
+                        ? 4_500_000
+                        : t.id === 'growth-4x'
+                          ? 25_000_000
+                          : t.id === 'scale-2x'
+                            ? 75_000_000
+                            : 150_000_000;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`btn ${privacyPointsEstimate.currentTier.id === t.id ? 'btn--deposit' : ''}`}
+                        aria-pressed={privacyPointsEstimate.currentTier.id === t.id}
+                        onClick={() => setPointsTvlUsd(representativeTvl)}
+                      >
+                        {t.multiplier}x
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="ctx-card ctx-card--deposit">
+                <dl className="kv-list">
+                  <dt>Estimated Points ({pointsHoldDays}d)</dt>
+                  <dd className="mono" data-testid="points-total">
+                    <strong>{privacyPointsEstimate.totalEstimatedPoints.toLocaleString('en-US')} pts</strong>
+                  </dd>
+                  <dt>Daily Rate</dt>
+                  <dd className="mono">
+                    {privacyPointsEstimate.dailyPointsRate.toLocaleString('en-US')} pts / day ({privacyPointsEstimate.currentTier.multiplier} pts / $1 / day)
+                  </dd>
+                  <dt>Basis ({activeNotes.length > 0 ? `${activeNotes.length} local note(s)` : '$1,000 example'})</dt>
+                  <dd className="mono">${privacyPointsEstimate.totalShieldedUsd.toLocaleString('en-US')} shielded</dd>
+                </dl>
+                <p className="field-hint mt-sm">{privacyPointsEstimate.privacyNotice}</p>
+              </div>
+            </div>
+          </div>
+        </details>
 
         {/* Live Wallet Controls */}
         {mode === 'bsc-testnet-live' && (
@@ -2035,15 +2291,59 @@ export function PrivacyPoolsPanel({
                       type="text"
                       required
                       pattern="^0x[0-9a-fA-F]{40}$"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       className="mono"
                       value={transferRecipient}
-                      aria-describedby="tx-recip-hint"
+                      aria-describedby="tx-recip-hint tx-recip-ks-status"
                       data-error="tx-recip-err"
                       onChange={(e) => setTransferRecipient(e.target.value)}
                     />
                     <div id="tx-recip-err" className="error-msg">
                       <span role="img" aria-label="Error">✕</span> Enter a valid 20-byte EVM address (0x + 40 hex chars).
                     </div>
+                  </div>
+
+                  {/* 0-RPC Instant Local Keystore Mirror Registration Detection (v1.10.0) */}
+                  <div
+                    id="tx-recip-ks-status"
+                    data-testid="keystore-detect-banner"
+                    className={`callout ${
+                      recipientKeystoreStatus.status === 'registered'
+                        ? 'callout--deposit'
+                        : recipientKeystoreStatus.status === 'invalid'
+                          ? 'callout--danger'
+                          : 'callout--spend'
+                    }`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <strong>{recipientKeystoreStatus.headline}</strong>
+                    <div className="field-hint">{recipientKeystoreStatus.detail}</div>
+                    {recipientKeystoreStatus.recommendedAction === 'cold-or-payment-link' && (
+                      <div className="btn-row mt-sm">
+                        <button
+                          type="button"
+                          className="btn btn--deposit"
+                          onClick={() => setSendSubMode('invoice')}
+                        >
+                          Request Checked Payment Link (EIP-712)
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--spend"
+                          onClick={() => {
+                            setWithdrawRecipient(transferRecipient);
+                            setWithdrawKind('cold');
+                            setColdRegAck(false);
+                            setActiveTab('withdraw');
+                          }}
+                        >
+                          Use Gasless Cold Register-and-Withdraw (Flow 4)
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="field">
@@ -2285,7 +2585,7 @@ export function PrivacyPoolsPanel({
                     <input
                       id="req-amt"
                       type="number"
-                      step="0.001"
+                      step="any"
                       min="0.0002"
                       required
                       value={reqAmount}
@@ -2315,7 +2615,7 @@ export function PrivacyPoolsPanel({
 
                   <div className="btn-row">
                     <button type="submit" className="btn btn--deposit">
-                      1. Sign EIP-712 Invoice
+                      1. Sign Checked Payment Link (EIP-712)
                     </button>
                     <button
                       type="button"
@@ -2331,12 +2631,18 @@ export function PrivacyPoolsPanel({
                       disabled={!signedReq}
                       onClick={() => void handleVerifyRequest(true)}
                     >
-                      3. Tamper Test
+                      3. Tamper Memo Test
                     </button>
                   </div>
 
                   {signedReq && (
                     <div className="btn-row">
+                      <button type="button" className="btn btn--deposit" onClick={() => void handleCopyCheckedLink()}>
+                        Copy Checked Payment Link
+                      </button>
+                      <button type="button" className="btn btn--danger" onClick={handleSimulateTamperedLink}>
+                        Simulate Damaged Link
+                      </button>
                       <button type="button" className="btn" onClick={() => void handleCopyPaymentRequest()}>
                         Copy Backup JSON
                       </button>
@@ -2355,26 +2661,67 @@ export function PrivacyPoolsPanel({
                 </form>
 
                 <div className="ctx-card">
-                  <span className="badge badge--neutral">Signed EIP-712 Invoice (Off-Chain Backup)</span>
-                  {signedReq ? (
-                    <pre className="code-block">
-                      {JSON.stringify(
-                        {
-                          version: signedReq.version,
-                          chainId: signedReq.chainId,
-                          recipient: signedReq.recipient,
-                          keystoreViewingKey: signedReq.keystoreViewingKey,
-                          amountWei: signedReq.sdkRequest.amount,
-                          memo: signedReq.memo,
-                          signature: `${signedReq.signature.slice(0, 42)}…`,
-                        },
-                        null,
-                        2,
-                      )}
-                    </pre>
+                  <div className="btn-row">
+                    <span className="badge badge--deposit">v1.10.1 Checked Payment Link Inspector (0 Targeted RPC)</span>
+                    {linkPrecheck && (
+                      <span
+                        data-testid="payment-link-badge"
+                        className={`badge ${linkPrecheck.valid ? 'badge--deposit' : 'badge--danger'}`}
+                      >
+                        {linkPrecheck.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="field mt-sm">
+                    <label htmlFor="checked-pay-link">Paste or Inspect Checked Payment Link (#pay=…&amp;chk=…)</label>
+                    <span id="checked-pay-link-hint" className="field-hint">
+                      Locally verifies checksum, Chain ID ({activeProfile.chainId}), PoolVault, Keystore, amount, expiry, and EIP-712 signature with 0 RPC calls.
+                    </span>
+                    <textarea
+                      id="checked-pay-link"
+                      rows={3}
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="mono"
+                      placeholder="https://twofold.sidecoo.com/#pay=...&chk=... or SignedPaymentRequest JSON"
+                      value={pastedPayLink}
+                      aria-describedby="checked-pay-link-hint"
+                      aria-invalid={linkPrecheck && !linkPrecheck.valid ? 'true' : 'false'}
+                      onChange={(e) => {
+                        setPastedPayLink(e.target.value);
+                        void runLinkPrecheck(e.target.value);
+                      }}
+                    />
+                  </div>
+                  {linkPrecheck ? (
+                    <>
+                      <div
+                        className={`callout ${linkPrecheck.valid ? 'callout--deposit' : 'callout--danger'}`}
+                        role={linkPrecheck.valid ? 'status' : 'alert'}
+                        aria-live="polite"
+                      >
+                        <strong>{linkPrecheck.badge}:</strong> {linkPrecheck.summary} (Targeted RPC calls:{' '}
+                        <span className="mono">{linkPrecheck.targetedRpcCalls}</span>)
+                      </div>
+                      <ul className="receipt-steps">
+                        {linkPrecheck.checks.map((c) => (
+                          <li key={c.id} className={`receipt-step ${c.ok ? 'receipt-step--ok' : 'receipt-step--fail'}`}>
+                            <div>
+                              <strong>{c.label}</strong>
+                              <div className="field-hint">{c.detail}</div>
+                            </div>
+                            <span className={`badge ${c.ok ? 'badge--deposit' : 'badge--danger'}`}>
+                              {c.ok ? 'PASS' : 'FAIL'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   ) : (
                     <p className="field-hint">
-                      Sign an EIP-712 invoice bound to mirrored Keystore key <code>{DEMO_RECIPIENT_VIEWING_KEY.slice(0, 14)}…</code> and test instant tamper rejection (0 RPC reads).
+                      Generate a Checked Payment Link on the left (bound to mirrored Keystore key{' '}
+                      <code>{DEMO_RECIPIENT_VIEWING_KEY.slice(0, 14)}…</code>) or paste any <code>#pay=…&amp;chk=…</code> URL to run instant 0-RPC tamper detection.
                     </p>
                   )}
                 </div>
@@ -2592,7 +2939,10 @@ export function PrivacyPoolsPanel({
                 type="button"
                 className={`btn ${withdrawKind === 'cold' ? 'btn--spend' : ''}`}
                 aria-pressed={withdrawKind === 'cold'}
-                onClick={() => setWithdrawKind('cold')}
+                onClick={() => {
+                  setWithdrawKind('cold');
+                  setColdRegAck(false);
+                }}
               >
                 Cold register-and-withdrawal (Unregistered 0-Gas Recipients Only)
               </button>
@@ -2713,11 +3063,33 @@ export function PrivacyPoolsPanel({
                   </div>
                 )}
 
+                {withdrawKind === 'cold' && (
+                  <div className="warning-box" data-testid="cold-registration-boundary" role="note">
+                    <strong>v1.10.1 Public Registration Boundary (Gasless Cold Claim):</strong>
+                    <span>
+                      First-time gasless Cold claim atomically writes a <strong>public on-chain <code>Keystore.AuthPolicySet</code> registration event</strong> for this one-time address, and a small portion of the payment covers relayer gas for both registration and withdrawal. Treat this address as single-use and <strong>do not reuse it</strong> after claiming.
+                    </span>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={coldRegAck}
+                        onChange={(e) => setColdRegAck(e.target.checked)}
+                      />
+                      <span>I understand Cold Register-and-Withdraw publishes an on-chain Keystore registration event for this address and will not reuse it.</span>
+                    </label>
+                  </div>
+                )}
+
                 <div className="btn-row">
                   <button
                     type="submit"
                     className="btn btn--spend"
-                    disabled={txBusy !== null || (isWithdrawFullExit && !withdrawFullAck) || withdrawQuoteRemainingSec === 0}
+                    disabled={
+                      txBusy !== null ||
+                      (isWithdrawFullExit && !withdrawFullAck) ||
+                      (withdrawKind === 'cold' && mode !== 'fork-evidence' && !coldRegAck) ||
+                      withdrawQuoteRemainingSec === 0
+                    }
                   >
                     {txBusy === 'withdraw'
                       ? 'Proving & Relaying Withdrawal…'
