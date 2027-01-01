@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import { ReceiptAuditorPanel } from '../src/components/ReceiptAuditorPanel.tsx';
 import { exportPaymentReceipt, NATIVE_ASSET_ADDRESS } from '../src/lib/core-bridge.ts';
+import { clearLiveRelayerStatusCache, fetchLiveRelayerStatus } from '../src/lib/live-wallet.ts';
 
 // Enable React 19 act environment for jsdom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -379,13 +380,29 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       expect(container.textContent).toContain('Interactive Attack Lab: Malicious Relayer Swapping ERC-5564 Announcement');
       expect(container.textContent).toContain('PrivacyPoolRelay_AnnouncementNotBound');
       expect(container.textContent).toContain('Sourcify exact_match');
+      // Killer Move #1 Forge-a-Proof Lab + P1-7 Preloaded Real On-Chain Receipt
+      expect(container.querySelector('[data-testid="forge-proof-lab"]')).toBeTruthy();
+      expect(container.querySelector('[data-testid="forge-proof-disclaimer"]')?.textContent).toContain(
+        'Simulated broken verifier & simulated co-signer on Chain 97 — not Aztec Oxide',
+      );
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      const receiptArea = container.querySelector('#receipt-json') as HTMLTextAreaElement | null;
+      expect(receiptArea?.value).toContain('0xa85ee4d037988bc1bfceeb69696b33bf10a8526ffbecc33f02cec80e2570b8dd');
 
       navTo('Mainnet & Proofs');
+      expect(container.querySelector('[data-testid="mainnet-proofs-tabs"]')).toBeTruthy();
       expect(container.textContent).toContain('83 relayed in-pool transfers');
       expect(container.textContent).toContain('Refresh Live Mainnet Snapshot (0 RPC)');
       const bscscanLinks = Array.from(container.querySelectorAll('a[href^="https://bscscan.com/tx/"]'));
       expect(bscscanLinks.length).toBeGreaterThanOrEqual(6);
 
+      const leakTab = container.querySelector('#proofs-tab-egress-visibility') as HTMLButtonElement | null;
+      expect(leakTab).toBeTruthy();
+      act(() => {
+        leakTab!.click();
+      });
       const fireBtn = Array.from(container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('Fire 5 Planted Targeted Leaks'),
       );
@@ -394,6 +411,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
         fireBtn!.click();
       });
       expect(container.textContent).toContain('REFUSED (EgressRefused)');
+      expect(container.textContent).toContain('Oxide TEE (Future v2)');
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -416,14 +434,20 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
     try {
       const container = mountApp();
 
-      // 1. Hero / Proof Map shows siriusthemaster PR #10 verification link
+      // 1. Hero / Proof Map shows honest siriusthemaster independent check & open PR labels + Chain-97 5/5 badge
       const pr10AuthorLink = container.querySelector(
         'a[href="https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039"]',
       );
       expect(pr10AuthorLink).toBeTruthy();
       expect(container.textContent).toContain('siriusthemaster');
+      expect(container.textContent).toContain("Independently checked by PR #10's author");
+      expect(container.textContent).toContain('25% v2 Features (5/5 Chain 97');
 
-      // 2. Local 6x Privacy Points Estimator (default $1,000 × 30d × 6x = 180,000 pts, 0 external APIs)
+      // 2. Local 6x Privacy Points Estimator is COLLAPSED by default with explicit Pre-Oxide warning
+      const pointsDisclosure = container.querySelector('[data-testid="points-estimator-disclosure"]') as HTMLDetailsElement | null;
+      expect(pointsDisclosure).toBeTruthy();
+      expect(pointsDisclosure!.open).toBe(false);
+      expect(pointsDisclosure!.textContent).toContain('Pre-Oxide: avoid parking long-term funds solely for points');
       expect(container.textContent).toContain('Local Formula Estimate');
       expect(container.textContent).toContain('0 External API Calls');
       expect(container.querySelector('[data-testid="points-total"]')?.textContent).toContain('180,000 pts');
@@ -534,11 +558,17 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
 
     try {
       const container = mountApp();
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
       const pqaiPanel = container.querySelector('[data-testid="pqai-oxide-panel"]');
       expect(pqaiPanel).toBeTruthy();
       expect(pqaiPanel!.textContent).toContain('BN254 / PQAI Security Posture & Privacy Pools v2 Oxide Readiness');
       expect(pqaiPanel!.textContent).toContain('Dec 31, 2026');
       expect(pqaiPanel!.textContent).toContain('Oxide (by Aztec Labs)');
+      expect(pqaiPanel!.textContent).toContain('Client prep ready · TEE adapter pending');
+      expect(pqaiPanel!.textContent).toContain('NOT post-quantum');
+      expect(pqaiPanel!.querySelector('[data-testid="pqai-checked-at"]')?.textContent).toContain('Live checked');
       expect(pqaiPanel!.textContent).toContain('0xca1e…1F0C3');
       expect(pqaiPanel!.textContent).toContain('Minimize idle parked balances');
       expect(pqaiPanel!.textContent).toContain('Privacy History Unaffected');
@@ -562,7 +592,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       });
       expect(container.querySelector('#pp-tab-withdraw')?.getAttribute('aria-selected')).toBe('true');
 
-      // Clicking "Inspect 6-Contract EIP-1967 Watch" navigates to Mainnet & Proofs and runs live slot check
+      // Clicking "Inspect 6-Contract EIP-1967 Watch" navigates directly to Mainnet & Proofs -> Oxide Watch tab
       const watchBtn = Array.from(pqaiPanel!.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('Inspect 6-Contract EIP-1967 Watch'),
       );
@@ -582,6 +612,125 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       expect(container.textContent).toContain('live RPC check');
       expect(container.textContent).toContain('BN254 SINGLE-CURVE ACTIVE · OXIDE AUDIT PENDING');
     } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('P1-5 & Killer Move #1: 1-Click Salary/Yield buttons smooth-scroll & focus target tab, and /verify Forge-a-Proof compares Pool A vs Pool B', async () => {
+    const scrollSpy = vi.fn(() => Promise.resolve());
+    const origScroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollSpy as unknown as typeof HTMLElement.prototype.scrollIntoView;
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { id?: number; method?: string; params?: Array<{ to?: string }> };
+        if (body.method === 'eth_call') {
+          const to = (body.params?.[0]?.to ?? '').toLowerCase();
+          if (to === '0x2afeaa322995ffa480000ff1f1e2168a2faa4007') {
+            return new Response(
+              JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: `0x${'0'.repeat(63)}1` }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(
+            JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, error: { code: 3, message: 'execution reverted', data: '0x649997c3' } }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+      }
+      return new Response(JSON.stringify({ status: 'ok', leaves: [], batch: { intervalSeconds: 120 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const container = mountApp();
+      const salaryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('1-Click: Private Salary Payout'),
+      );
+      expect(salaryBtn).toBeTruthy();
+      await act(async () => {
+        salaryBtn!.click();
+        await Promise.resolve();
+      });
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(container.querySelector('#pp-tab-withdraw')?.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement?.id).toBe('pp-tab-withdraw');
+
+      const yieldBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('1-Click: Spend ppUSDT Yield'),
+      );
+      expect(yieldBtn).toBeTruthy();
+      await act(async () => {
+        yieldBtn!.click();
+        await Promise.resolve();
+      });
+      expect(container.querySelector('#pp-tab-swap')?.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement?.id).toBe('pp-tab-swap');
+
+      // Navigate to /verify and execute live Forge-a-Proof dual-verifier comparison
+      const verifyNav = Array.from(container.querySelectorAll('nav button')).find((b) => b.textContent?.trim() === 'Verify');
+      act(() => {
+        verifyNav!.click();
+      });
+      const forgeBtn = container.querySelector('[data-testid="forge-proof-btn"]') as HTMLButtonElement | null;
+      expect(forgeBtn).toBeTruthy();
+      await act(async () => {
+        forgeBtn!.click();
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      expect(container.textContent).toContain('LIVE CHAIN-97 EVM: DRAINED');
+      expect(container.textContent).toContain('LIVE CHAIN-97 EVM: BLOCKED');
+      expect(container.textContent).toContain('0x649997c3');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScroll;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('P0-1: fetchLiveRelayerStatus caches /v1/details and retries HTTP 429 honoring retry-after-relay', async () => {
+    clearLiveRelayerStatusCache();
+    let calls = 0;
+    const sleeps: number[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ statusCode: 429, message: 'ThrottlerException' }), {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'retry-after-relay': '2' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          relayerAddress: '0xf9fEB8c612428a989bd67E4ed19beca3D01DD51c',
+          feeBPS: 10,
+          flatFeeWei: '21000',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    try {
+      const status1 = await fetchLiveRelayerStatus('https://twofold-relay.sidecoo.com', 97, {
+        sleep: async (ms) => {
+          sleeps.push(ms);
+        },
+      });
+      expect(status1.online).toBe(true);
+      expect(status1.feeBps).toBe(10);
+      expect(calls).toBe(2);
+      expect(sleeps).toEqual([2000]);
+
+      // Second call uses cache (0 additional fetches)
+      const status2 = await fetchLiveRelayerStatus('https://twofold-relay.sidecoo.com', 97);
+      expect(status2.online).toBe(true);
+      expect(calls).toBe(2);
+    } finally {
+      clearLiveRelayerStatusCache();
       globalThis.fetch = origFetch;
     }
   });

@@ -5,6 +5,14 @@
 // by Aztec Labs auditing for upgradeable v2"), this module models the official security posture
 // and monitors all 6 official 0xbow BSC Mainnet contracts via their public EIP-1967 implementation
 // storage slot (0x360894a1…382bbc) with ZERO user-specific RPC queries.
+//
+// Honest 4-state verification contract:
+//   - BASELINE_UNCHANGED: all 6 slots match the known single-curve BN254 baseline (amber pre-Oxide).
+//   - IMPLEMENTATION_CHANGED_UNVERIFIED: a proxy implementation changed, but NOT to an officially
+//     published & audited Oxide PoolVault implementation address (amber/warning — NEVER green!).
+//   - OXIDE_VERIFIED: PoolVault implementation matches an officially published Oxide address (ONLY green state).
+//   - RPC_UNAVAILABLE: any slot read failed, returned empty ('0x'), or returned 0x0 on an upgradeable
+//     proxy (warning/danger — NEVER green!).
 import type { Address, Hex } from 'viem';
 
 /** Canonical EIP-1967 implementation slot: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
@@ -12,6 +20,19 @@ export const EIP1967_IMPLEMENTATION_SLOT: Hex =
   '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
 
 export const ZERO_IMPL_ADDRESS: Address = '0x0000000000000000000000000000000000000000';
+
+/**
+ * Officially published & audited BSC Mainnet PoolVault implementation addresses that activate
+ * 0xbow's Oxide TEE second verifier. Remains EMPTY until 0xbow publishes an audited mainnet
+ * Oxide deployment hash — guaranteeing an arbitrary proxy change never triggers a fake green state.
+ */
+export const VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS: ReadonlySet<string> = new Set<string>([]);
+
+export type PqaiWatchState =
+  | 'BASELINE_UNCHANGED'
+  | 'IMPLEMENTATION_CHANGED_UNVERIFIED'
+  | 'OXIDE_VERIFIED'
+  | 'RPC_UNAVAILABLE';
 
 export interface OxbowPqaiAdvisory {
   readonly publishedAt: string;
@@ -26,6 +47,7 @@ export interface OxbowPqaiAdvisory {
   readonly v2PoolVaultBscMainnet: Address;
   readonly secondVerifierName: string;
   readonly secondVerifierMechanism: string;
+  readonly teeTrustDisclosure: string;
   readonly forgedProofRiskScope: {
     readonly fundsAtRiskPreOxide: true;
     readonly pastPrivacyHistoryExposed: false;
@@ -51,7 +73,9 @@ export const OXBOW_PQAI_DEC31_ADVISORY: OxbowPqaiAdvisory = {
   v2PoolVaultBscMainnet: '0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed',
   secondVerifierName: 'Oxide (by Aztec Labs)',
   secondVerifierMechanism:
-    'Independent TEE co-verifier alongside BN254 Groth16: encrypted transaction details are verified inside a Trusted Execution Environment before funds move, so a forged BN254 proof alone cannot drain pool funds.',
+    'Independent TEE co-verifier alongside BN254 Groth16: the client encrypts private transaction witness details and sends them into a Trusted Execution Environment for independent verification before funds move, so a forged BN254 proof alone cannot drain pool funds.',
+  teeTrustDisclosure:
+    'Oxide introduces hardware TEE trust (client encrypts private witness to the TEE enclave, requires client-side remote attestation + EgressPolicy allowlist) and defends against classical/AI-assisted BN254 breaks — it is NOT post-quantum cryptography.',
   forgedProofRiskScope: {
     fundsAtRiskPreOxide: true,
     pastPrivacyHistoryExposed: false,
@@ -59,13 +83,19 @@ export const OXBOW_PQAI_DEC31_ADVISORY: OxbowPqaiAdvisory = {
   operationalGuidance: [
     'Until Oxide completes audit and activates on BSC Mainnet, the same single-curve BN254 soundness risk applies to funds parked in v2 — minimize idle parked balances and prefer short-lived shield → swap/payout flows over long-term vault parking.',
     'Past deposit and withdrawal privacy history is NOT exposed by BN254 proof-forgery risk; forged proofs threaten parked funds, not historical unlinkability.',
+    'Oxide requires sending encrypted private transaction details to a TEE (hardware trust assumption; mitigates classical/AI-assisted BN254 breaks, not post-quantum attacks). Twofold enforces remote-attestation and EgressPolicy checks before transmitting witness payloads once the official Oxide interface ships.',
     'For v1 migration or exits, verify official domains only (privacypools.com and v1.privacypools.com) and use non-custodial relayed withdrawal or owner-signed Ragequit exit in Twofold Flow 4.',
   ],
 } as const;
 
 export interface PqaiOperationalPosture {
+  readonly state: PqaiWatchState;
   readonly oxideLive: boolean;
-  readonly riskLevel: 'elevated-pre-oxide' | 'hardened-dual-verifier';
+  readonly riskLevel:
+    | 'elevated-pre-oxide'
+    | 'unverified-upgrade'
+    | 'rpc-unavailable'
+    | 'hardened-dual-verifier';
   readonly statusBadge: string;
   readonly headline: string;
   readonly recommendedVaultPosture: string;
@@ -74,23 +104,58 @@ export interface PqaiOperationalPosture {
 }
 
 /**
- * Evaluates current operational guidance from a BSC Mainnet EIP-1967 proxy watch report.
+ * Evaluates honest operational guidance from a BSC Mainnet EIP-1967 proxy watch report.
+ * Only `OXIDE_VERIFIED` (matching an officially published Oxide PoolVault implementation)
+ * returns `oxideLive: true` and `fundsAtRiskPreOxide: false`.
  */
 export function evaluatePqaiOperationalPosture(report: PqaiWatchReport): PqaiOperationalPosture {
-  if (report.pqaiSecondVerifierLive) {
+  if (report.state === 'OXIDE_VERIFIED' && report.pqaiSecondVerifierLive) {
     return {
+      state: 'OXIDE_VERIFIED',
       oxideLive: true,
       riskLevel: 'hardened-dual-verifier',
-      statusBadge: 'OXIDE / PROXY UPGRADE DETECTED',
+      statusBadge: 'OXIDE DUAL-VERIFIER VERIFIED',
       headline:
-        'PoolVault EIP-1967 implementation upgraded on BSC Mainnet — verify Oxide TEE co-verifier activation on BscScan/0xbow before raising balances.',
+        'PoolVault EIP-1967 implementation matches an officially published & audited 0xbow Oxide TEE co-verifier address on BSC Mainnet.',
       recommendedVaultPosture:
-        'Confirm upgraded PoolVault implementation hash against 0xbow audit release notes; dual-verifier BN254 + Oxide TEE defense prevents single-curve proof forgery.',
+        'Dual-verifier BN254 + Oxide TEE co-verification is confirmed on PoolVault (0x0Eb4…97ed). Remember Oxide uses hardware TEE trust (not post-quantum); verify client remote attestation before sending encrypted witness payloads.',
       historyPrivacyUnaffected: true,
       fundsAtRiskPreOxide: false,
     };
   }
+
+  if (report.state === 'IMPLEMENTATION_CHANGED_UNVERIFIED') {
+    return {
+      state: 'IMPLEMENTATION_CHANGED_UNVERIFIED',
+      oxideLive: false,
+      riskLevel: 'unverified-upgrade',
+      statusBadge: 'PROXY IMPLEMENTATION CHANGED · UNVERIFIED',
+      headline:
+        'One or more 0xbow BSC Mainnet EIP-1967 proxy slots changed from baseline, but the new implementation is NOT yet in Twofold’s verified Oxide release registry.',
+      recommendedVaultPosture:
+        'Do NOT assume Oxide is active until you independently verify the new implementation hash against 0xbow’s signed audit release notes on BscScan/0xbow.io; keep parked balances minimal.',
+      historyPrivacyUnaffected: true,
+      fundsAtRiskPreOxide: true,
+    };
+  }
+
+  if (report.state === 'RPC_UNAVAILABLE') {
+    return {
+      state: 'RPC_UNAVAILABLE',
+      oxideLive: false,
+      riskLevel: 'rpc-unavailable',
+      statusBadge: 'EIP-1967 RPC CHECK UNAVAILABLE',
+      headline:
+        'Live BSC Mainnet EIP-1967 storage check failed or returned an empty/zero slot for an upgradeable proxy — status cannot be verified.',
+      recommendedVaultPosture:
+        'Treat v2 as pre-Oxide single-curve BN254 until a clean RPC check completes. Keep idle parked balances minimal and retry the live check.',
+      historyPrivacyUnaffected: true,
+      fundsAtRiskPreOxide: true,
+    };
+  }
+
   return {
+    state: 'BASELINE_UNCHANGED',
     oxideLive: false,
     riskLevel: 'elevated-pre-oxide',
     statusBadge: 'BN254 SINGLE-CURVE ACTIVE · OXIDE AUDIT PENDING',
@@ -162,23 +227,35 @@ export const OXBOW_BSC_MAINNET_PROXIES: readonly MainnetProxyBaseline[] = [
   },
 ] as const;
 
+export type ProxyWatchEntryStatus =
+  | 'BASELINE_UNCHANGED'
+  | 'IMPLEMENTATION_CHANGED_UNVERIFIED'
+  | 'OXIDE_VERIFIED'
+  | 'IMMUTABLE_NON_PROXY'
+  | 'RPC_UNAVAILABLE';
+
 export interface ProxyWatchEntry {
   readonly name: string;
   readonly address: Address;
   readonly upgradeable: boolean;
   readonly baselineImplementation: Address;
-  readonly currentImplementation: Address;
+  readonly currentImplementation: Address | null;
   readonly upgraded: boolean;
-  readonly status: 'UNCHANGED_BN254_BASELINE' | 'UPGRADE_DETECTED' | 'IMMUTABLE_NON_PROXY';
+  readonly status: ProxyWatchEntryStatus;
+  readonly readError?: string;
   readonly pqaiImpact: string;
 }
 
 export interface PqaiWatchReport {
   readonly chainId: 56;
   readonly checkedAt: string;
+  readonly source: 'live-rpc' | 'baseline-snapshot';
+  readonly state: PqaiWatchState;
   readonly targetedRpcCalls: 0;
   readonly publicStorageReads: number;
+  readonly rpcErrorsCount: number;
   readonly anyUpgradeDetected: boolean;
+  /** True ONLY when PoolVault matches an officially published Oxide implementation (`state === 'OXIDE_VERIFIED'`). */
   readonly pqaiSecondVerifierLive: boolean;
   readonly entries: readonly ProxyWatchEntry[];
 }
@@ -187,57 +264,144 @@ export interface StorageSlotReader {
   getStorageAt(args: { address: Address; slot: Hex }): Promise<Hex | undefined>;
 }
 
-/** Extracts the lower 20 bytes of a 32-byte EIP-1967 storage slot word as a lowercase address. */
-export function parseEip1967Implementation(slotHex: Hex | undefined): Address {
-  if (!slotHex || slotHex === '0x') return ZERO_IMPL_ADDRESS;
-  const clean = slotHex.replace(/^0x/i, '').padStart(64, '0');
+export interface CheckMainnetPqaiOptions {
+  /** Override verified official Oxide PoolVault implementation addresses (defaults to VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS). */
+  readonly verifiedOxideImplementations?: ReadonlySet<string> | readonly Address[];
+}
+
+/**
+ * Extracts the lower 20 bytes of a 32-byte EIP-1967 storage slot word as a lowercase address.
+ * Returns `null` if the RPC response is missing, empty (`0x`), or malformed hex so empty/failed
+ * responses are never misclassified as an implementation change.
+ */
+export function parseEip1967Implementation(slotHex: Hex | undefined): Address | null {
+  if (!slotHex || typeof slotHex !== 'string') return null;
+  const trimmed = slotHex.trim();
+  if (!/^0x[0-9a-fA-F]{1,64}$/.test(trimmed)) return null;
+  const clean = trimmed.slice(2).padStart(64, '0');
   return `0x${clean.slice(-40).toLowerCase()}` as Address;
 }
 
 /**
  * Checks all 6 official 0xbow BSC Mainnet contracts for EIP-1967 implementation upgrades
- * (such as the 2026-12-18 PQAI second-verifier rollout) using strictly public storage reads
- * (zero user addresses, zero commitments, zero nullifiers).
+ * using strictly public storage reads (zero user addresses, zero commitments, zero nullifiers).
+ *
+ * Fail-closed rules:
+ * - RPC errors, empty `'0x'` responses, or `0x000…000` on an upgradeable proxy produce `RPC_UNAVAILABLE` (NEVER green).
+ * - An unknown non-baseline implementation produces `IMPLEMENTATION_CHANGED_UNVERIFIED` (NEVER green).
+ * - ONLY a PoolVault implementation matching `verifiedOxideImplementations` produces `OXIDE_VERIFIED` (green).
  */
-export async function checkMainnetPqaiProxies(reader: StorageSlotReader): Promise<PqaiWatchReport> {
+export async function checkMainnetPqaiProxies(
+  reader: StorageSlotReader,
+  opts: CheckMainnetPqaiOptions = {},
+): Promise<PqaiWatchReport> {
+  const verifiedSet = new Set<string>(
+    opts.verifiedOxideImplementations
+      ? Array.from(opts.verifiedOxideImplementations, (a) => a.toLowerCase())
+      : Array.from(VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS, (a) => a.toLowerCase()),
+  );
+
   const entries = await Promise.all(
     OXBOW_BSC_MAINNET_PROXIES.map(async (item): Promise<ProxyWatchEntry> => {
-      const raw = await reader.getStorageAt({
-        address: item.address,
-        slot: EIP1967_IMPLEMENTATION_SLOT,
-      });
+      let raw: Hex | undefined;
+      try {
+        raw = await reader.getStorageAt({
+          address: item.address,
+          slot: EIP1967_IMPLEMENTATION_SLOT,
+        });
+      } catch (err) {
+        return {
+          name: item.name,
+          address: item.address,
+          upgradeable: item.upgradeable,
+          baselineImplementation: item.baselineImplementation,
+          currentImplementation: null,
+          upgraded: false,
+          status: 'RPC_UNAVAILABLE',
+          readError: err instanceof Error ? err.message : String(err),
+          pqaiImpact: item.pqaiImpact,
+        };
+      }
+
       const current = parseEip1967Implementation(raw);
-      const upgraded = current.toLowerCase() !== item.baselineImplementation.toLowerCase();
-      const status: ProxyWatchEntry['status'] = !item.upgradeable
-        ? upgraded
-          ? 'UPGRADE_DETECTED'
-          : 'IMMUTABLE_NON_PROXY'
-        : upgraded
-          ? 'UPGRADE_DETECTED'
-          : 'UNCHANGED_BN254_BASELINE';
+      if (current === null) {
+        return {
+          name: item.name,
+          address: item.address,
+          upgradeable: item.upgradeable,
+          baselineImplementation: item.baselineImplementation,
+          currentImplementation: null,
+          upgraded: false,
+          status: 'RPC_UNAVAILABLE',
+          readError: `Invalid or empty EIP-1967 slot response (${String(raw ?? 'undefined')})`,
+          pqaiImpact: item.pqaiImpact,
+        };
+      }
+
+      if (item.upgradeable && current.toLowerCase() === ZERO_IMPL_ADDRESS) {
+        return {
+          name: item.name,
+          address: item.address,
+          upgradeable: item.upgradeable,
+          baselineImplementation: item.baselineImplementation,
+          currentImplementation: current,
+          upgraded: false,
+          status: 'RPC_UNAVAILABLE',
+          readError: 'Zero EIP-1967 implementation slot returned for upgradeable proxy',
+          pqaiImpact: item.pqaiImpact,
+        };
+      }
+
+      const changed = current.toLowerCase() !== item.baselineImplementation.toLowerCase();
+      let status: ProxyWatchEntryStatus;
+      if (!item.upgradeable) {
+        status = changed ? 'IMPLEMENTATION_CHANGED_UNVERIFIED' : 'IMMUTABLE_NON_PROXY';
+      } else if (!changed) {
+        status = 'BASELINE_UNCHANGED';
+      } else if (item.name === 'PoolVault' && verifiedSet.has(current.toLowerCase())) {
+        status = 'OXIDE_VERIFIED';
+      } else {
+        status = 'IMPLEMENTATION_CHANGED_UNVERIFIED';
+      }
+
       return {
         name: item.name,
         address: item.address,
         upgradeable: item.upgradeable,
         baselineImplementation: item.baselineImplementation,
         currentImplementation: current,
-        upgraded,
+        upgraded: changed,
         status,
         pqaiImpact: item.pqaiImpact,
       };
     }),
   );
 
+  const rpcErrorsCount = entries.filter((e) => e.status === 'RPC_UNAVAILABLE').length;
   const anyUpgradeDetected = entries.some((e) => e.upgraded);
-  const poolVaultUpgraded = entries.some((e) => e.name === 'PoolVault' && e.upgraded);
+  const poolVault = entries.find((e) => e.name === 'PoolVault');
+
+  let state: PqaiWatchState;
+  if (rpcErrorsCount > 0) {
+    state = 'RPC_UNAVAILABLE';
+  } else if (poolVault?.status === 'OXIDE_VERIFIED') {
+    state = 'OXIDE_VERIFIED';
+  } else if (anyUpgradeDetected) {
+    state = 'IMPLEMENTATION_CHANGED_UNVERIFIED';
+  } else {
+    state = 'BASELINE_UNCHANGED';
+  }
 
   return {
     chainId: 56,
     checkedAt: new Date().toISOString(),
+    source: 'live-rpc',
+    state,
     targetedRpcCalls: 0,
     publicStorageReads: entries.length,
+    rpcErrorsCount,
     anyUpgradeDetected,
-    pqaiSecondVerifierLive: poolVaultUpgraded,
+    pqaiSecondVerifierLive: state === 'OXIDE_VERIFIED',
     entries,
   };
 }
@@ -247,8 +411,11 @@ export function getBaselinePqaiWatchReport(): PqaiWatchReport {
   return {
     chainId: 56,
     checkedAt: '2026-12-23T16:00:00Z',
+    source: 'baseline-snapshot',
+    state: 'BASELINE_UNCHANGED',
     targetedRpcCalls: 0,
     publicStorageReads: OXBOW_BSC_MAINNET_PROXIES.length,
+    rpcErrorsCount: 0,
     anyUpgradeDetected: false,
     pqaiSecondVerifierLive: false,
     entries: OXBOW_BSC_MAINNET_PROXIES.map((item) => ({
@@ -258,7 +425,7 @@ export function getBaselinePqaiWatchReport(): PqaiWatchReport {
       baselineImplementation: item.baselineImplementation,
       currentImplementation: item.baselineImplementation,
       upgraded: false,
-      status: item.upgradeable ? 'UNCHANGED_BN254_BASELINE' : 'IMMUTABLE_NON_PROXY',
+      status: item.upgradeable ? 'BASELINE_UNCHANGED' : 'IMMUTABLE_NON_PROXY',
       pqaiImpact: item.pqaiImpact,
     })),
   };
@@ -308,7 +475,7 @@ export const ETHBEAT_COMPARISON_ROWS: readonly EthbeatComparisonRow[] = [
     dimension: 'BN254 / PQAI Second-Verifier & Proxy Upgradeability',
     ethbeatFinding: 'EF 12/06 BN254 advisory + 12/31 v1 deposit freeze; upgradeable proxies without on-chain timelock.',
     defaultPrivacyPoolsV2: 'Immutable v1 deposits frozen 2026-12-31; upgradeable v2 auditing Oxide (Aztec Labs TEE) second verifier (single-curve BN254 active until Oxide deploys).',
-    twofoldMitigation: 'Targets upgradeable v2, surfaces pre-Oxide balance guidance & non-custodial exits, and monitors EIP-1967 slots across all 6 BSC mainnet contracts (0 targeted RPC reads).',
+    twofoldMitigation: 'Targets upgradeable v2, enforces fail-closed 4-state EIP-1967 proxy watching + client-side TEE attestation & EgressPolicy guards (`second-verifier.ts`), and ships a live Chain-97 Forge-a-Proof Dual-Verifier Lab.',
     status: 'MONITORED',
   },
 ] as const;

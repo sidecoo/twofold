@@ -1,24 +1,68 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   OXBOW_PQAI_DEC31_ADVISORY,
   evaluatePqaiOperationalPosture,
   getBaselinePqaiWatchReport,
   type PqaiWatchReport,
 } from '../lib/core-bridge.ts';
+import { fetchLiveMainnetPqaiReport } from '../lib/live-wallet.ts';
 
 interface PqaiOxidePosturePanelProps {
   report?: PqaiWatchReport;
+  liveCheckOnMount?: boolean;
   onOpenWithdrawExit?: () => void;
   onOpenMainnetWatch?: () => void;
+  onOpenForgeLab?: () => void;
 }
 
 export function PqaiOxidePosturePanel({
   report,
+  liveCheckOnMount = true,
   onOpenWithdrawExit,
   onOpenMainnetWatch,
+  onOpenForgeLab,
 }: PqaiOxidePosturePanelProps) {
-  const activeReport = useMemo(() => report ?? getBaselinePqaiWatchReport(), [report]);
+  const [liveReport, setLiveReport] = useState<PqaiWatchReport | null>(null);
+  const [checkingLive, setCheckingLive] = useState(false);
+
+  useEffect(() => {
+    if (report || !liveCheckOnMount) return;
+    let cancelled = false;
+    setCheckingLive(true);
+    void fetchLiveMainnetPqaiReport()
+      .then((res) => {
+        if (!cancelled) setLiveReport(res);
+      })
+      .catch(() => {
+        /* graceful fallback: baseline snapshot remains visible */
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingLive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [report, liveCheckOnMount]);
+
+  const activeReport = useMemo(
+    () => report ?? liveReport ?? getBaselinePqaiWatchReport(),
+    [report, liveReport],
+  );
   const posture = useMemo(() => evaluatePqaiOperationalPosture(activeReport), [activeReport]);
+
+  const badgeToneClass =
+    posture.state === 'OXIDE_VERIFIED'
+      ? 'badge--deposit'
+      : posture.state === 'RPC_UNAVAILABLE'
+        ? 'badge--danger'
+        : 'badge--spend';
+
+  const checkedLabel =
+    activeReport.source === 'live-rpc'
+      ? `Live checked ${activeReport.checkedAt.slice(0, 19).replace('T', ' ')}Z`
+      : checkingLive
+        ? 'Checking 6 BSC Mainnet EIP-1967 slots…'
+        : `Offline baseline (${activeReport.checkedAt.slice(0, 10)})`;
 
   return (
     <section
@@ -36,8 +80,11 @@ export function PqaiOxidePosturePanel({
           </p>
         </div>
         <div className="btn-row">
-          <span className={`badge ${posture.oxideLive ? 'badge--deposit' : 'badge--spend'}`}>
+          <span className={`badge ${badgeToneClass}`} data-testid="pqai-status-badge">
             {posture.statusBadge}
+          </span>
+          <span className="badge badge--neutral mono" data-testid="pqai-checked-at">
+            {checkedLabel}
           </span>
           <a
             href={OXBOW_PQAI_DEC31_ADVISORY.officialBlogUrl}
@@ -102,17 +149,22 @@ export function PqaiOxidePosturePanel({
         <article className="pqai-card pqai-card--deposit">
           <header className="pqai-card-header">
             <h3 className="pqai-card-title">2. Dual-Verifier Defense (BN254 + Oxide TEE)</h3>
-            <span className="badge badge--deposit">0-RPC Witness Ready</span>
+            <span className="badge badge--spend">Client prep ready · TEE adapter pending</span>
           </header>
           <div className="pqai-card-body">
             <p className="pqai-copy">
-              @0xbowio is auditing <strong>{OXBOW_PQAI_DEC31_ADVISORY.secondVerifierName}</strong> as an independent second verifier: encrypted transaction details are verified inside a TEE alongside BN254 Groth16 so a forged BN254 proof alone cannot move funds.
+              @0xbowio is auditing <strong>{OXBOW_PQAI_DEC31_ADVISORY.secondVerifierName}</strong> as an independent second verifier: the device encrypts private transaction witness details and sends them into a TEE enclave alongside BN254 Groth16 so a forged BN254 proof alone cannot move funds.
             </p>
             <p className="pqai-copy">
-              Twofold prepares notes and witnesses <strong>100% client-side with 0 targeted RPC reads</strong> (Local Chain Mirror + SHA-256 pinned Web Worker prover) and submits through modular relayer hooks, aligning cleanly with v2&apos;s Oxide co-verifier rollout while monitoring all <strong>6 BSC Mainnet EIP-1967 proxy slots</strong>.
+              <strong>TEE Trust &amp; Scope:</strong> Oxide introduces hardware TEE trust (and is <strong>NOT post-quantum</strong>). Twofold&apos;s <code>second-verifier.ts</code> gates transmission fail-closed on remote attestation measurement + <code>EgressPolicy</code> allowlist while monitoring all <strong>6 BSC Mainnet EIP-1967 slots</strong> (0 targeted user RPC reads).
             </p>
           </div>
           <footer className="pqai-card-footer">
+            {onOpenForgeLab && (
+              <button type="button" className="btn btn--spend" onClick={onOpenForgeLab}>
+                Forge a Proof (Chain-97 Lab) ↗
+              </button>
+            )}
             {onOpenMainnetWatch ? (
               <button type="button" className="btn btn--deposit" onClick={onOpenMainnetWatch}>
                 Inspect 6-Contract EIP-1967 Watch ↗
@@ -130,8 +182,19 @@ export function PqaiOxidePosturePanel({
             <span className="badge badge--spend">History Unaffected</span>
           </header>
           <div className="pqai-card-body">
-            <div className="callout callout--spend">
-              <strong>Pre-Oxide Risk Boundary:</strong> Until Oxide completes audit and activates on BSC Mainnet, single-curve BN254 soundness risk applies to <strong>funds parked in v2</strong>. Minimize idle parked balances — prefer short-lived shield → swap/payout flows rather than long-term vault parking.
+            <div className={`callout ${posture.state === 'OXIDE_VERIFIED' ? 'callout--deposit' : posture.state === 'RPC_UNAVAILABLE' ? 'callout--danger' : 'callout--spend'}`}>
+              <strong>
+                {posture.state === 'OXIDE_VERIFIED'
+                  ? 'Oxide Verified:'
+                  : posture.state === 'IMPLEMENTATION_CHANGED_UNVERIFIED'
+                    ? 'Unverified Proxy Change:'
+                    : posture.state === 'RPC_UNAVAILABLE'
+                      ? 'RPC Check Unavailable:'
+                      : 'Pre-Oxide Risk Boundary:'}
+              </strong>{' '}
+              {posture.state === 'BASELINE_UNCHANGED'
+                ? 'Until Oxide completes audit and activates on BSC Mainnet, single-curve BN254 soundness risk applies to funds parked in v2. Minimize idle parked balances — prefer short-lived shield → swap/payout flows rather than long-term vault parking.'
+                : posture.recommendedVaultPosture}
             </div>
             <p className="pqai-copy">
               <strong>Privacy History Unaffected:</strong> Forged BN254 proofs risk <em>parked funds</em>, not past deposit/withdrawal unlinkability.
@@ -202,7 +265,7 @@ export function PqaiOxidePosturePanel({
                   <strong>Owner-Signed Ragequit (Flow 4 Escape Hatch):</strong> Directly exit pending/unapproved v2 commitments on Chain 97 or connected MetaMask BSC Mainnet (Chain 56) without ASP or relayer permission.
                 </li>
                 <li>
-                  <strong>Pre-Oxide Operational Rule:</strong> Keep parked idle balances minimal until the EIP-1967 watcher confirms <code>PoolVault</code> upgrades with audited Oxide TEE co-verification.
+                  <strong>Pre-Oxide Operational Rule:</strong> Keep parked idle balances minimal until the EIP-1967 watcher confirms <code>PoolVault</code> matches 0xbow&apos;s published audited Oxide implementation address.
                 </li>
               </ul>
             </div>

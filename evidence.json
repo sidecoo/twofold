@@ -516,5 +516,96 @@
     "ref": "0x294d0dc8539214fad06380d33f5053ed43dfb9c6b02fd8e7f2ec716503b34fcc",
     "what": "Live BSC Mainnet v4: 0xbow PrivacyPoolRelay atomic ERC-5564 stealth withdrawal of 0.6478 ppUSDT to one-time stealth address 0x6b03...ecb0 (schemeId 0xfffe, viewTag 0x3b, block 141,276,181, 812,913 gas, relayer fee 0.0323 ppUSDT; stealth private key recovery verified matched=true and redeemed to USDT via 0xe28816a8... and Aave v3 withdraw 0x8cd0a0af..., total full round-trip net cost ~$0.11)",
     "at": "2026-12-24T19:55:03Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039",
+    "what": "Independent check by PR #10's author (siriusthemaster, external contributor and fellow entrant; PR #10 open): confirmed Twofold's Chain-97 Sourcify exact_match deployment 0x81f4...84e5, 160B calldata trailing hash 0xe3e4...43db in tx 0xf545efcb...5b6436, and fail-closed client verification rule",
+    "at": "2026-12-30T10:00:59Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xfe6ffc2ca6db10fb679346be500f6c99b7fd55886232702a33426da94c02a19b",
+    "what": "Live Web 1-Click Alice -> Bob (twofold.sidecoo.com): Faucet drip 0.005 tBNB to ephemeral browser wallet (156.3s full closed loop, 312 bulk calls, 0 targeted RPC)",
+    "at": "2026-12-30T08:15:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xa05a0bafdb1df87aba77c8be448acd793131ef0c876e3c39a1c6e6e349dbb20a",
+    "what": "Live Web 1-Click Alice -> Bob (twofold.sidecoo.com): Browser Web Worker Groth16 deposit 0.004 tBNB into Chain-97 PoolVault",
+    "at": "2026-12-30T08:15:35Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xeab9365b53903ff011bbea9b89c900d0fa1a588b9e459fad38b8db793d0c2f18",
+    "what": "Live Web 1-Click Alice -> Bob (twofold.sidecoo.com): Relayed private in-pool transfer 0.003 tBNB Alice -> Bob (0 targeted RPC, /verify instant 4/4 PASS via public tail sync)",
+    "at": "2026-12-30T08:17:10Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xc34774da521cc92d57e4179720d12ab88e5040399ca42dc6c19a8d6aaf34dfa4",
+    "what": "Live Web 1-Click Alice -> Bob (twofold.sidecoo.com): Bob cold register-and-withdrawal 0.0026 tBNB to fresh 0-nonce payout address",
+    "at": "2026-12-30T08:17:36Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc",
+    "ref": "packages/core/src/pqai-watch.ts",
+    "what": "0xbow Dec 31, 2026 PQAI / Oxide TEE readiness: 4-state fail-closed EIP-1967 watcher (BASELINE_UNCHANGED, IMPLEMENTATION_CHANGED_UNVERIFIED, OXIDE_VERIFIED, RPC_UNAVAILABLE) verified across all 6 official BSC Mainnet contracts (0 targeted user RPC calls) + client-side TEE remote attestation & EgressPolicy witness gatekeeper (packages/core/src/second-verifier.ts)",
+    "at": "2027-01-01T13:10:00Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/15",
+    "what": "Consensys Diligence Audit #011 remediation: deployed configurable TRUST_PROXY=1 + isolated details (60/60s), quote (20/60s), relay (5/60s) per-client/per-chain throttling on twofold-relay.sidecoo.com (live verified 20/20 HTTP 200 on /v1/details/evm/97, 0x 429) and submitted upstream PR #15 (open; 72/72 Jest suites, 695/695 tests pass)",
+    "at": "2027-01-01T13:12:27Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x3c6b59e8b7c711b95c94b589eb37aaae44e0958d6608f8c5a3601c738e040bf9",
+    "what": "Chain-97 Experimental Dual-Verifier Lab (simulated broken BN254 — not Aztec Oxide): Deploy Pool A SingleVerifierLabPool at 0x2afeaa322995ffa480000ff1f1e2168a2faa4007 (block 151,881,279, 324,309 gas)",
+    "at": "2027-01-01T13:04:00Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xc37e1cc68afe26d753e298c4da473c03043197051e615a54befe820c2c0ea33c",
+    "what": "Chain-97 Experimental Dual-Verifier Lab (simulated broken BN254 + simulated co-signer — not Aztec Oxide): Deploy Pool B DualVerifierLabPool at 0x0255de0833f823d51bc20973fa9a4c254e9800af (block 151,881,285, 472,992 gas)",
+    "at": "2027-01-01T13:04:06Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x876a43139d463cf5865f66b97eb5ff1fd9e23aece610c8c9274e94021ab09d09",
+    "what": "Chain-97 Dual-Verifier Lab Proof A (Single Broken Verifier): Forged BN254 proof accepted and drained 0.0001 tBNB from Pool A 0x2afe...4007 (block 151,881,288, 58,663 gas); identical forged proof reverted on Pool B 0x0255...00af with DualVerifierLab_InvalidSecondVerifierSignature() (0x649997c3)",
+    "at": "2027-01-01T13:04:09Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0x0d888e6ad2fa16ce094ae1329dd06e3e260438dc12dbfaf291417ce06627248c",
+    "what": "Chain-97 Dual-Verifier Lab Proof B (Valid Dual-Signed): Legitimate withdrawal with valid second co-signer signature succeeded on Pool B 0x0255...00af (block 151,881,291, 64,733 gas)",
+    "at": "2027-01-01T13:04:12Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc-testnet",
+    "ref": "0xa85ee4d037988bc1bfceeb69696b33bf10a8526ffbecc33f02cec80e2570b8dd",
+    "what": "Live Chain-97 preloaded /verify compliance receipt: 0.001 tBNB shielded deposit (commitment 0x1a04...3715, timestamp 1798809551) auto-verified 4/4 on open in /verify via bulk EventSnapshot + public tail sync (0 targeted RPC calls)",
+    "at": "2027-01-01T13:19:11Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-testnet",
+    "ref": "tools/check-readme-evidence-sync.mjs",
+    "what": "All 6 workspaces: 255/255 tests pass (packages/core 62/62, packages/chain-mirror 61/61, services/asp 27/27, packages/nym-transport 72/72, apps/cli 4/4, apps/web 29/29) with CI sync verification against README.md",
+    "at": "2027-01-01T13:25:00Z"
   }
 ]

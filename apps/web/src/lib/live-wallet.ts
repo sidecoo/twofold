@@ -3,7 +3,7 @@
 //   paired with Twofold's self-operated Chain-97 ASP faucet (POST /faucet) + receipt confirmation wait.
 // - Optional MetaMask / EIP-1193 mode: supports both BSC Testnet (Chain 97) and opt-in BSC Mainnet
 //   (Chain 56 · 0xbow Live) with explicit small-amount safety guardrails (recommended <= 0.05 BNB).
-// - H4 Privacy Hygiene: public gas balance (`eth_getBalance`) is NEVER polled automatically on idle
+// - Privacy Hygiene: public gas balance (`eth_getBalance`) is NEVER polled automatically on idle
 //   page boot for brand-new ephemeral wallets; it is only queried after faucet confirmation, explicit
 //   MetaMask connect, or manual balance refresh — while all shielded note/nullifier/Keystore reads
 //   stay 100% local inside `@twofold/chain-mirror` (0 targeted shielded-pool RPC queries).
@@ -12,12 +12,15 @@ import { createPublicClient, formatEther, http } from 'viem';
 import { bsc, bscTestnet } from 'viem/chains';
 import {
   BSC_MAINNET_PPUSDT_YIELD,
+  BSC_MAINNET_READONLY_PROFILE,
   DEFAULT_TESTNET_PROFILE,
+  checkMainnetPqaiProxies,
   createBscMainnetProfile,
   createEip1193WalletSigner,
   createEphemeralWalletSigner,
   type ChainProfile,
   type EphemeralWalletHandle,
+  type PqaiWatchReport,
   type WalletSigner,
 } from './core-bridge.ts';
 import { VerifiedFetchCircuitArtifacts } from './circuit-artifacts.ts';
@@ -53,6 +56,8 @@ export interface LiveRelayerStatus {
   readonly feeBps: number | null;
   readonly flatFeeWei: string | null;
   readonly quoteExpirationMs: number;
+  readonly rateLimited?: boolean;
+  readonly retryAfterSec?: number;
   readonly error?: string;
 }
 
@@ -309,59 +314,166 @@ export async function fetchLiveAspStatus(aspUrl = DEFAULT_TESTNET_PROFILE.aspUrl
   }
 }
 
-/** Fetches live relayer fee details (`/v1/details/evm/:chainId`) for Chain 97 or 0xbow Chain 56. */
+const RELAYER_STATUS_CACHE_TTL_MS = 60_000;
+const relayerStatusCache = new Map<string, { value: LiveRelayerStatus; expiresAt: number }>();
+const relayerStatusInflight = new Map<string, Promise<LiveRelayerStatus>>();
+
+/** Clears cached relayer status (useful for tests or manual force-refresh). */
+export function clearLiveRelayerStatusCache(): void {
+  relayerStatusCache.clear();
+  relayerStatusInflight.clear();
+}
+
+function parseRetryAfterHeader(res: Response): number | undefined {
+  const raw =
+    res.headers?.get?.('retry-after-relay') ??
+    res.headers?.get?.('retry-after-details') ??
+    res.headers?.get?.('retry-after');
+  if (!raw) return undefined;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/**
+ * Fetches live relayer fee details (`/v1/details/evm/:chainId`) with 60s TTL caching,
+ * concurrent request deduplication, and HTTP 429 retry honoring `retry-after-relay`
+ * / `retry-after-details` so visitors never hit false "Degraded / Offline" states.
+ */
 export async function fetchLiveRelayerStatus(
   relayerUrl = DEFAULT_TESTNET_PROFILE.relayerUrl,
   chainId: 56 | 97 = 97,
+  opts?: {
+    readonly bypassCache?: boolean;
+    readonly maxRetries?: number;
+    readonly onRateLimitRetry?: (retryAfterSec: number) => void;
+    readonly sleep?: (ms: number) => Promise<void>;
+  },
 ): Promise<LiveRelayerStatus> {
   const base = relayerUrl.replace(/\/$/, '');
-  try {
-    const res = await fetch(`${base}/v1/details/evm/${chainId}`, { cache: 'no-store' });
-    if (!res.ok) {
+  const cacheKey = `${base}|${chainId}`;
+  const now = Date.now();
+  if (!opts?.bypassCache) {
+    const cached = relayerStatusCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.value;
+    }
+    const inflight = relayerStatusInflight.get(cacheKey);
+    if (inflight) return inflight;
+  }
+
+  const maxRetries = opts?.maxRetries ?? 1;
+  const sleepFn = opts?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  const run = (async (): Promise<LiveRelayerStatus> => {
+    try {
+      for (let attempt = 0; ; attempt += 1) {
+        const res = await fetch(`${base}/v1/details/evm/${chainId}`, { cache: 'no-store' });
+        if (res.status === 429) {
+          const retrySec = parseRetryAfterHeader(res) ?? 5;
+          if (attempt < maxRetries && retrySec <= 10) {
+            opts?.onRateLimitRetry?.(retrySec);
+            await sleepFn(retrySec * 1_000);
+            continue;
+          }
+          opts?.onRateLimitRetry?.(retrySec);
+          return {
+            online: false,
+            feeBps: null,
+            flatFeeWei: null,
+            quoteExpirationMs: 120_000,
+            rateLimited: true,
+            retryAfterSec: retrySec,
+            error: `Relayer busy — retry in ${retrySec}s (HTTP 429)`,
+          };
+        }
+        if (!res.ok) {
+          return {
+            online: false,
+            feeBps: null,
+            flatFeeWei: null,
+            quoteExpirationMs: 120_000,
+            error: `Relayer returned HTTP ${res.status}`,
+          };
+        }
+        const json = (await res.json()) as {
+          relayerAddress?: Address;
+          swapsSupported?: boolean;
+          contracts?: { relay?: Address; relaySwaps?: Address };
+          assets?: Array<{ address?: string; feeBPS?: string | number; fixedFeeAmount?: string }>;
+          feeBPS?: number;
+          feeBps?: number;
+          flatFeeWei?: string;
+          quoteExpirationMs?: number;
+        };
+        const nativeAsset = json.assets?.find(
+          (a) => (a.address ?? '').toLowerCase() === '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+        );
+        const parsedBps =
+          json.feeBPS ??
+          json.feeBps ??
+          (nativeAsset?.feeBPS !== undefined ? Number(nativeAsset.feeBPS) : 10);
+        const status: LiveRelayerStatus = {
+          online: true,
+          relayerAddress: json.relayerAddress,
+          relayContract: json.contracts?.relay,
+          relaySwapsContract: json.contracts?.relaySwaps,
+          swapsSupported: Boolean(json.swapsSupported),
+          feeBps: Number.isFinite(parsedBps) ? parsedBps : 10,
+          flatFeeWei: json.flatFeeWei ?? nativeAsset?.fixedFeeAmount ?? '21000',
+          quoteExpirationMs: json.quoteExpirationMs ?? 120_000,
+        };
+        relayerStatusCache.set(cacheKey, { value: status, expiresAt: Date.now() + RELAYER_STATUS_CACHE_TTL_MS });
+        return status;
+      }
+    } catch (err) {
       return {
         online: false,
         feeBps: null,
         flatFeeWei: null,
         quoteExpirationMs: 120_000,
-        error: `Relayer returned HTTP ${res.status}`,
+        error: err instanceof Error ? err.message : String(err),
       };
     }
-    const json = (await res.json()) as {
-      relayerAddress?: Address;
-      swapsSupported?: boolean;
-      contracts?: { relay?: Address; relaySwaps?: Address };
-      assets?: Array<{ address?: string; feeBPS?: string | number; fixedFeeAmount?: string }>;
-      feeBPS?: number;
-      feeBps?: number;
-      flatFeeWei?: string;
-      quoteExpirationMs?: number;
-    };
-    const nativeAsset = json.assets?.find(
-      (a) => (a.address ?? '').toLowerCase() === '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
-    );
-    const parsedBps =
-      json.feeBPS ??
-      json.feeBps ??
-      (nativeAsset?.feeBPS !== undefined ? Number(nativeAsset.feeBPS) : 10);
-    return {
-      online: true,
-      relayerAddress: json.relayerAddress,
-      relayContract: json.contracts?.relay,
-      relaySwapsContract: json.contracts?.relaySwaps,
-      swapsSupported: Boolean(json.swapsSupported),
-      feeBps: Number.isFinite(parsedBps) ? parsedBps : 10,
-      flatFeeWei: json.flatFeeWei ?? nativeAsset?.fixedFeeAmount ?? '21000',
-      quoteExpirationMs: json.quoteExpirationMs ?? 120_000,
-    };
-  } catch (err) {
-    return {
-      online: false,
-      feeBps: null,
-      flatFeeWei: null,
-      quoteExpirationMs: 120_000,
-      error: err instanceof Error ? err.message : String(err),
-    };
+  })();
+
+  if (!opts?.bypassCache) {
+    relayerStatusInflight.set(cacheKey, run);
   }
+  try {
+    return await run;
+  } finally {
+    if (relayerStatusInflight.get(cacheKey) === run) {
+      relayerStatusInflight.delete(cacheKey);
+    }
+  }
+}
+
+/**
+ * Queries all 6 official 0xbow BSC Mainnet EIP-1967 implementation slots via public `eth_getStorageAt`
+ * (0 targeted user RPC calls). Returns a fail-closed 4-state `PqaiWatchReport` (`RPC_UNAVAILABLE` on
+ * any error, empty slot, or zero slot on an upgradeable proxy).
+ */
+export async function fetchLiveMainnetPqaiReport(
+  rpcUrl = BSC_MAINNET_READONLY_PROFILE.rpcUrl,
+): Promise<PqaiWatchReport> {
+  return checkMainnetPqaiProxies({
+    async getStorageAt({ address, slot }: { address: Address; slot: Hex }): Promise<Hex | undefined> {
+      const res = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_getStorageAt',
+          params: [address, slot, 'latest'],
+        }),
+      });
+      if (!res.ok) throw new Error(`BSC Mainnet RPC HTTP ${res.status}`);
+      const json = (await res.json()) as { result?: Hex; error?: { message?: string } };
+      if (json.error) throw new Error(json.error.message ?? 'RPC eth_getStorageAt error');
+      return json.result;
+    },
+  });
 }
 
 /** Requests a small testnet tBNB drip from Twofold's self-operated Chain-97 faucet. */
@@ -409,7 +521,7 @@ export async function waitForTxReceipt(txHash: Hash, chainId: 56 | 97 = 97): Pro
 }
 
 /**
- * Explicit public gas/token balance check for a connected wallet (H4 disclosure: this calls
+ * Explicit public gas/token balance check for a connected wallet (disclosure: this calls
  * standard `eth_getBalance` / `balanceOf` for the public EOA ONLY when explicitly invoked after
  * faucet confirmation, MetaMask connect, or manual Refresh — never during shielded mirror reads).
  */

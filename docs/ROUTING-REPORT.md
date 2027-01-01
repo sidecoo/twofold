@@ -112,7 +112,7 @@ Across the 9 successful live Quad9 DoH runs (`packages/nym-transport/results/doh
 ### 2.3 Server-Side IP Logging & Proxy Hygiene
 
 - **Twofold ASP (`services/asp`)**: Logs `{ t, routeClass, ip }` to `access.log` with `TRUST_PROXY=1`, supporting trusted proxy CIDRs (loopback + Docker bridge `172.16.0.0/12`, `10.0.0.0/8`, `192.168.0.0/16`) and `CF-Connecting-IP` / rightmost `X-Forwarded-For`. Unit-verified in `services/asp` (25/25 tests pass).
-- **Twofold Relayer**: Uses upstream relayer configuration with `TRUST_PROXY=1` IP logging hygiene for 1 front-proxy hop; per-exit-IP rate limiting is an edge/reverse-proxy deployment control (not enforced inside ASP/relayer app code yet). In `deposit` contexts, `TwofoldWallet.create` injects a refusing stub relayer so deposit exits appear **0 times** on relayer logs.
+- **Twofold Relayer**: Runs with `TRUST_PROXY=1` (Express `app.set('trust proxy', 1)` for 1 Cloudflare Tunnel hop) and `ChainScopedThrottlerGuard` enforcing per-client-IP, per-chain isolated in-app rate limits (`details` & `/ping`: `60 req/60s` matching 0xbow prod, `quote`: `20 req/60s`, `relay`: `5 req/60s` — fixing Consensys Diligence Audit `#011`). In `deposit` contexts, `TwofoldWallet.create` injects a refusing stub relayer so deposit exits appear **0 times** on relayer logs.
 
 ---
 

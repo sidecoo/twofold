@@ -40,7 +40,21 @@ export class MixHttpClient implements IHTTPClient {
       try {
         const signal = options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
         const res = await this.#fetch(url, { ...init, headers, signal });
-        if (!res.ok) throw new HTTPResponseError(res.status, res.statusText, await res.text().then((t) => t.slice(0, 500)).catch(() => undefined));
+        if (!res.ok) {
+          const err = new HTTPResponseError(res.status, res.statusText, await res.text().then((t) => t.slice(0, 500)).catch(() => undefined));
+          const retryHeader =
+            res.headers?.get?.('retry-after-relay') ??
+            res.headers?.get?.('retry-after-details') ??
+            res.headers?.get?.('retry-after-quote') ??
+            res.headers?.get?.('retry-after');
+          if (retryHeader) {
+            const parsed = Number.parseInt(retryHeader, 10);
+            if (Number.isFinite(parsed) && parsed > 0) {
+              (err as HTTPResponseError & { retryAfterSeconds?: number }).retryAfterSeconds = parsed;
+            }
+          }
+          throw err;
+        }
         return (parseAs === 'binary' ? new Uint8Array(await res.arrayBuffer()) : await res.json()) as T;
       } catch (e) {
         // A refusal, a down tunnel and an answer from the server are final; only a lost request is retried.

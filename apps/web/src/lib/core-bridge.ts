@@ -20,7 +20,11 @@ import {
   computeApprovalLeaf,
   isTransientAspRootMismatch,
 } from '@twofold/core/approval.ts';
-import { assertRelayQuoteAcceptable } from '@twofold/core/wallet.ts';
+import {
+  assertRelayQuoteAcceptable,
+  clearRelayerDetailsCache,
+  fetchRelayerDetailsWithRetry,
+} from '@twofold/core/wallet.ts';
 import { ExitIpCollisionError, InvalidPaymentRequestError } from '@twofold/core/errors.ts';
 import {
   LOCAL_YIELD_SELECTORS,
@@ -130,6 +134,7 @@ import {
   ETHBEAT_COMPARISON_ROWS,
   OXBOW_BSC_MAINNET_PROXIES,
   OXBOW_PQAI_DEC31_ADVISORY,
+  VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS,
   checkMainnetPqaiProxies,
   evaluatePqaiOperationalPosture,
   getBaselinePqaiWatchReport,
@@ -137,7 +142,22 @@ import {
   type OxbowPqaiAdvisory,
   type PqaiOperationalPosture,
   type PqaiWatchReport,
+  type PqaiWatchState,
 } from '@twofold/core/pqai-watch.ts';
+import {
+  CHAIN97_DUAL_VERIFIER_LAB,
+  DUAL_VERIFIER_LAB_DISCLAIMER,
+  DUAL_VERIFIER_LAB_ERROR_SELECTOR,
+  SecondVerifierRefusalError,
+  assertSecondVerifierEndpointAllowed,
+  prepareWitnessForSecondVerifier,
+  runLiveChain97ForgeProofLab,
+  simulateForgeProofLabOffline,
+  verifyRemoteAttestation,
+  type ForgeProofLabOutcome,
+  type SecondVerifierAttestation,
+  type VerifiedSecondVerifierEnvelope,
+} from '@twofold/core/second-verifier.ts';
 
 import { DENIED_SELECTORS } from '@twofold/nym-transport/egress.ts';
 import { EgressRefused } from '@twofold/nym-transport/errors.ts';
@@ -170,6 +190,8 @@ export {
   SwapLocalRpcInteractor,
   TARGETED_POOL_SELECTORS,
   assertRelayQuoteAcceptable,
+  clearRelayerDetailsCache,
+  fetchRelayerDetailsWithRetry,
   calcVettingFee,
   checkLabelReuseForRecipient,
   computeApprovalLeaf,
@@ -229,9 +251,19 @@ export {
   ETHBEAT_COMPARISON_ROWS,
   OXBOW_BSC_MAINNET_PROXIES,
   OXBOW_PQAI_DEC31_ADVISORY,
+  VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS,
   checkMainnetPqaiProxies,
   evaluatePqaiOperationalPosture,
   getBaselinePqaiWatchReport,
+  CHAIN97_DUAL_VERIFIER_LAB,
+  DUAL_VERIFIER_LAB_DISCLAIMER,
+  DUAL_VERIFIER_LAB_ERROR_SELECTOR,
+  SecondVerifierRefusalError,
+  assertSecondVerifierEndpointAllowed,
+  prepareWitnessForSecondVerifier,
+  runLiveChain97ForgeProofLab,
+  simulateForgeProofLabOffline,
+  verifyRemoteAttestation,
 };
 
 export type {
@@ -259,6 +291,10 @@ export type {
   PayoutRouting,
   PqaiOperationalPosture,
   PqaiWatchReport,
+  PqaiWatchState,
+  ForgeProofLabOutcome,
+  SecondVerifierAttestation,
+  VerifiedSecondVerifierEnvelope,
   PrivacyPointsEstimate,
   PrivacyPointsPositionInput,
   PrivacyPointsTier,
@@ -336,7 +372,7 @@ export interface FreshSessionRecipient {
 
 /**
  * Generates a fresh per-session CSPRNG recipient address, 0-nonce payout address,
- * and ERC-5564 canonical stealth meta-address (replacing static G/2G or Anvil test accounts — M3 fix).
+ * and ERC-5564 canonical stealth meta-address (no static G/2G or Anvil test accounts).
  */
 export function generateFreshSessionRecipient(): FreshSessionRecipient {
   const recipientAcct = privateKeyToAccount(generatePrivateKey());

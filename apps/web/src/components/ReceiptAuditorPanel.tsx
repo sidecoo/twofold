@@ -2,20 +2,25 @@ import { useEffect, useState } from 'react';
 import { decodeEventLog, parseAbi, toEventSelector, type Hex } from 'viem';
 import {
   BSC_MAINNET_READONLY_PROFILE,
+  CHAIN97_DUAL_VERIFIER_LAB,
   DEFAULT_TESTNET_PROFILE,
+  DUAL_VERIFIER_LAB_DISCLAIMER,
   PR10_ERROR_SELECTORS,
   buildSampleComplianceReceipt,
   decodeReceiptFragment,
   encodeReceiptFragment,
   formatEther,
+  runLiveChain97ForgeProofLab,
+  simulateForgeProofLabOffline,
   simulateIntL06aAttack,
   verifyPaymentReceipt,
+  type ForgeProofLabOutcome,
   type IntL06aAttackId,
   type IntL06aSimulationResult,
   type PaymentReceiptV1,
   type ReceiptVerificationResult,
 } from '../lib/core-bridge.ts';
-import { PR10_LIVE_PROOF } from '../data/captures.ts';
+import { PR10_LIVE_PROOF, PRELOADED_LIVE_CHAIN97_RECEIPT } from '../data/captures.ts';
 
 interface ReceiptAuditorPanelProps {
   initialReceipt?: PaymentReceiptV1 | null;
@@ -293,6 +298,31 @@ export function ReceiptAuditorPanel({
     simulateIntL06aAttack('swap-ephemeral-key'),
   );
 
+  // Interactive "The Day BN254 Breaks" Chain-97 Forge-a-Proof Dual-Verifier Lab
+  const [forgeLabOutcome, setForgeLabOutcome] = useState<ForgeProofLabOutcome>(() =>
+    simulateForgeProofLabOffline('recorded-chain97-proof'),
+  );
+  const [forgeLabBusy, setForgeLabBusy] = useState(false);
+  const [forgeLabError, setForgeLabError] = useState<string | null>(null);
+
+  const handleRunForgeProofLab = async () => {
+    setForgeLabBusy(true);
+    setForgeLabError(null);
+    try {
+      if (!liveMode) {
+        setForgeLabOutcome(simulateForgeProofLabOffline(`offline-${Date.now()}`));
+        return;
+      }
+      const outcome = await runLiveChain97ForgeProofLab();
+      setForgeLabOutcome(outcome);
+    } catch (err) {
+      setForgeLabError(err instanceof Error ? err.message : String(err));
+      setForgeLabOutcome(simulateForgeProofLabOffline(`fallback-${Date.now()}`));
+    } finally {
+      setForgeLabBusy(false);
+    }
+  };
+
   const handleRunLabAttack = (next: IntL06aAttackId) => {
     setLabAttack(next);
     setLabResult(simulateIntL06aAttack(next));
@@ -307,8 +337,8 @@ export function ReceiptAuditorPanel({
       const parsed = JSON.parse(jsonText) as PaymentReceiptV1;
       let activeMap: ReadonlyMap<bigint, bigint> = trustedMap;
 
-      // P0-4: If a live receipt was mined after our initial load, run a bulk public tail sync
-      // (contract-wide eth_getLogs, NEVER passing the receipt's commitment to the RPC).
+      // If a live receipt was mined after our initial load, run a bulk public tail sync
+      // (contract-wide eth_getLogs, never passing the receipt's commitment to the RPC).
       if (liveMode && !usingOfflineFixture && parsed?.note?.commitment) {
         try {
           const wanted = BigInt(parsed.note.commitment);
@@ -336,7 +366,7 @@ export function ReceiptAuditorPanel({
         }
       }
 
-      // SECURITY (C1 / H3): NEVER insert the untrusted receipt's own commitment into `trustedMap`.
+      // Security invariant: never insert the untrusted receipt's own commitment into `trustedMap`.
       // Step 4 checks strictly against real on-chain bulk EventSnapshot + public tail timestamps.
       const verified = await verifyPaymentReceipt(parsed, {
         commitmentTimestamp: (c: bigint) => activeMap.get(c) ?? 0n,
@@ -366,7 +396,7 @@ export function ReceiptAuditorPanel({
       let offlineFixtureActive = false;
 
       if (liveMode) {
-        // Live mode (H3 + P0-4): trust ONLY real on-chain public bulk EventSnapshots + public tail logs
+        // Live mode trusts ONLY real on-chain public bulk EventSnapshots + public tail logs
         // (Chain 97 + Chain 56). Never inject synthetic fixture commitments into live verification.
         const [snap97, snap56] = await Promise.all([
           fetchLiveSnapshotCommitmentMap(DEFAULT_TESTNET_PROFILE.aspUrl, 97).catch(() => ({
@@ -431,7 +461,8 @@ export function ReceiptAuditorPanel({
         }
       }
 
-      // 3. In Offline mode preload the clearly labelled offline fixture; in Live mode stay honest & ready for real receipts
+      // 3. In Offline mode preload the clearly labelled offline fixture; in Live mode preload our
+      // verified live on-chain Chain-97 receipt and auto-verify strictly against the live snapshot!
       if (offlineFixtureActive) {
         const fixture = await buildSampleComplianceReceipt();
         const text = JSON.stringify(fixture.receipt, null, 2);
@@ -439,9 +470,10 @@ export function ReceiptAuditorPanel({
         setRawJson(text);
         await runVerification(text, trusted);
       } else {
+        const text = JSON.stringify(PRELOADED_LIVE_CHAIN97_RECEIPT, null, 2);
         setUsingOfflineFixture(false);
-        setRawJson('');
-        setResult(null);
+        setRawJson(text);
+        await runVerification(text, trusted);
       }
     }
 
@@ -555,6 +587,19 @@ export function ReceiptAuditorPanel({
             </button>
             <button type="button" className="btn btn--danger" disabled={busy || !rawJson.trim()} onClick={handleTamperAmount}>
               Tamper Amount (+0.001 BNB) &amp; Test Rejection
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                setUsingOfflineFixture(false);
+                const text = JSON.stringify(PRELOADED_LIVE_CHAIN97_RECEIPT, null, 2);
+                setRawJson(text);
+                void runVerification(text, mirrorMap);
+              }}
+            >
+              Load Verified On-Chain Chain-97 Receipt
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => void handleLoadOfflineFixture()}>
               Load Offline Poseidon Self-Test Fixture
@@ -787,16 +832,148 @@ export function ReceiptAuditorPanel({
                   {PR10_LIVE_PROOF.boundRelayTxHash} ↗
                 </a>
               </dd>
-              <dt>PR #10 Author Review</dt>
+              <dt>Independent Check (PR #10 open)</dt>
               <dd>
                 <a
                   href={PR10_LIVE_PROOF.authorReviewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <strong>{PR10_LIVE_PROOF.authorReviewAuthor}</strong> independently verified 160B calldata, trailing word{' '}
+                  Independently checked by PR #10&apos;s author (<strong>{PR10_LIVE_PROOF.authorReviewAuthor}</strong>), an external contributor and fellow entrant — confirmed 160B calldata, trailing word{' '}
                   <code>0xe3e4…43db</code> &amp; fail-closed client rule (2026-12-30) ↗
                 </a>
+              </dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      {/* Killer Move #1: "The Day BN254 Breaks" Chain-97 Forge-a-Proof Dual-Verifier Lab */}
+      <div className="panel mt-sm" aria-labelledby="forge-proof-lab-heading" data-testid="forge-proof-lab">
+        <div className="panel-header">
+          <div>
+            <h3 id="forge-proof-lab-heading" className="panel-title">
+              The Day BN254 Breaks: Live Chain-97 Forge-a-Proof Dual-Verifier Lab
+            </h3>
+            <p className="panel-subtitle">
+              Side-by-side live Chain-97 contract pair demonstrating why upgradeable Privacy Pools v2 adds an independent second verifier alongside BN254 Groth16 — plus client-side remote-attestation &amp; <code>EgressPolicy</code> gating in <code>packages/core/src/second-verifier.ts</code>.
+            </p>
+          </div>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn--spend"
+              data-testid="forge-proof-btn"
+              disabled={forgeLabBusy}
+              onClick={() => void handleRunForgeProofLab()}
+            >
+              {forgeLabBusy ? 'Executing Live Chain-97 eth_call…' : 'Forge a Proof (Compare Pool A vs Pool B)'}
+            </button>
+            <span className="badge badge--neutral">Chain 97 Experimental Pair</span>
+          </div>
+        </div>
+
+        <div className="callout callout--spend mb-sm" role="note" data-testid="forge-proof-disclaimer">
+          <strong>Lab Disclaimer:</strong> {DUAL_VERIFIER_LAB_DISCLAIMER}
+        </div>
+
+        {forgeLabError && (
+          <div className="callout callout--danger mb-sm" role="alert">
+            Chain-97 RPC check fallback ({forgeLabError}) — showing deterministic offline replay of deployed contract rules.
+          </div>
+        )}
+
+        <div className="grid-2">
+          {/* Pool A: Single Broken Verifier */}
+          <div className="ctx-card">
+            <div className="btn-row">
+              <span className="badge badge--danger">Pool A · Single Verifier (Simulated Broken BN254)</span>
+              <span className="badge badge--danger">
+                {forgeLabOutcome.poolA.drained ? 'DRAINED — FORGED PROOF ACCEPTED' : 'SAFE'}
+              </span>
+            </div>
+            <div className="callout callout--danger mt-sm" role="status">
+              {forgeLabOutcome.poolA.summary}
+            </div>
+            <dl className="kv-list">
+              <dt>Pool A Contract (Chain 97)</dt>
+              <dd className="mono">
+                <a
+                  href={`https://testnet.bscscan.com/address/${CHAIN97_DUAL_VERIFIER_LAB.contracts.singleVerifierLabPool}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {CHAIN97_DUAL_VERIFIER_LAB.contracts.singleVerifierLabPool} ↗
+                </a>
+              </dd>
+              <dt>Simulated Broken Verifier</dt>
+              <dd className="mono">
+                <a
+                  href={`https://testnet.bscscan.com/address/${CHAIN97_DUAL_VERIFIER_LAB.contracts.simulatedBrokenBN254Verifier}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {CHAIN97_DUAL_VERIFIER_LAB.contracts.simulatedBrokenBN254Verifier} ↗
+                </a>
+              </dd>
+              <dt>Live Chain-97 Forged Drain Tx</dt>
+              <dd className="mono">
+                <a
+                  href={`https://testnet.bscscan.com/tx/${CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolA_forgedDrainTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolA_forgedDrainTxHash} ↗
+                </a>{' '}
+                (blk {CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolA_forgedDrainBlock.toLocaleString()} · 0.0001 tBNB drained)
+              </dd>
+              <dt>Execution Mode / Return</dt>
+              <dd className="mono">
+                {forgeLabOutcome.mode} · <code>{forgeLabOutcome.poolA.rawResultOrError.slice(0, 26)}…</code>
+              </dd>
+            </dl>
+          </div>
+
+          {/* Pool B: Dual Verifier (Simulated BN254 + Second Co-Signer) */}
+          <div className="ctx-card ctx-card--deposit">
+            <div className="btn-row">
+              <span className="badge badge--deposit">Pool B · Dual Verifier (Simulated BN254 + Co-Signer)</span>
+              <span className="badge badge--deposit">
+                {forgeLabOutcome.poolB.reverted ? `BLOCKED (${forgeLabOutcome.poolB.errorSelector})` : 'ACCEPTED'}
+              </span>
+            </div>
+            <div className="callout callout--deposit mt-sm" role="status">
+              {forgeLabOutcome.poolB.summary}
+            </div>
+            <dl className="kv-list">
+              <dt>Pool B Contract (Chain 97)</dt>
+              <dd className="mono">
+                <a
+                  href={`https://testnet.bscscan.com/address/${CHAIN97_DUAL_VERIFIER_LAB.contracts.dualVerifierLabPool}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {CHAIN97_DUAL_VERIFIER_LAB.contracts.dualVerifierLabPool} ↗
+                </a>
+              </dd>
+              <dt>Forged Proof Revert Error</dt>
+              <dd className="mono">
+                <strong>{CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolB_forgedRevertError}</strong> ({CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolB_forgedRevertSelector})
+              </dd>
+              <dt>Valid Dual-Signed Tx (Legit Pass)</dt>
+              <dd className="mono">
+                <a
+                  href={`https://testnet.bscscan.com/tx/${CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolB_validDualSignedTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolB_validDualSignedTxHash} ↗
+                </a>{' '}
+                (blk {CHAIN97_DUAL_VERIFIER_LAB.liveProofs.poolB_validDualSignedBlock.toLocaleString()})
+              </dd>
+              <dt>Client Witness Guard</dt>
+              <dd>
+                <code>second-verifier.ts</code> refuses sending encrypted private witness unless remote attestation measurement passes AND the TEE host is allowlisted in <code>EgressPolicy</code> (hardware TEE trust; NOT post-quantum).
               </dd>
             </dl>
           </div>

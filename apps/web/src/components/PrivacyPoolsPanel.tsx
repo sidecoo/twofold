@@ -138,7 +138,7 @@ function normalizeFieldDecimal(raw: string): string | null {
 
 /**
  * Matches a user-supplied deposit label against ASP LeanIMT leaves by computing
- * `Poseidon([label])` first (W5 fix), while also accepting a pre-computed leaf hash directly.
+ * `Poseidon([label])` first, while also accepting a pre-computed leaf hash directly.
  */
 async function matchAspLabelOrLeaf(
   rawInput: string,
@@ -187,6 +187,40 @@ function formatCountdown(targetIso: string | null, nowMs: number, intervalSec?: 
   return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
 
+/**
+ * Programmatic smooth scroll returning a Promise that resolves once scrolling completes
+ * (uses native scroll method Promises where supported, falling back to `scrollend` + idle timer).
+ */
+function scrollIntoViewAsync(
+  element: HTMLElement,
+  options: ScrollIntoViewOptions,
+  scroller: Window = window,
+): Promise<void> {
+  if (typeof element.scrollIntoView !== 'function') {
+    return Promise.resolve();
+  }
+  const result = element.scrollIntoView(options) as unknown;
+  if (result instanceof Promise) {
+    return result;
+  }
+  return new Promise((resolve) => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const finish = () => {
+      clearTimeout(timeoutId);
+      scroller.removeEventListener('scrollend', finish);
+      scroller.removeEventListener('scroll', onScroll);
+      resolve();
+    };
+    const onScroll = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(finish, 100);
+    };
+    scroller.addEventListener('scrollend', finish, { once: true });
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    timeoutId = setTimeout(finish, 100);
+  });
+}
+
 export function PrivacyPoolsPanel({
   mode,
   activeSection,
@@ -216,7 +250,7 @@ export function PrivacyPoolsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSection]);
 
-  // Fresh per-session CSPRNG Bob recipient (M3 fix: never static G/2G or Anvil 0x7099...)
+  // Fresh per-session CSPRNG recipient (never uses static generator keys or Anvil test accounts)
   const [freshRecipient, setFreshRecipient] = useState(() => generateFreshSessionRecipient());
 
   // Live browser wallet session + real `@twofold/core` BrowserLiveSession engine
@@ -298,7 +332,7 @@ export function PrivacyPoolsPanel({
   }, []);
 
   // Initialize Testnet Ephemeral session OR Mainnet live pool status on mode change.
-  // H4 privacy hygiene: NEVER fire eager `eth_getBalance` on page boot for a brand-new ephemeral wallet!
+  // Never fire eager `eth_getBalance` on page boot for a brand-new ephemeral wallet.
   useEffect(() => {
     let cancelled = false;
     if (mode === 'bsc-testnet-live') {
@@ -313,7 +347,7 @@ export function PrivacyPoolsPanel({
         setWalletAddress(s.address);
         setPublicBalances({ native: '0.0000', secondary: '0.0000', secondarySymbol: 'mUSD' });
       } else {
-        // W9 fix: restore active Chain-97 address after Testnet -> Mainnet -> Testnet toggle
+        // Restore active Chain-97 address after switching Testnet -> Mainnet -> Testnet
         setWalletKind(sessionRef.current.kind);
         setWalletAddress(sessionRef.current.address);
       }
@@ -326,7 +360,13 @@ export function PrivacyPoolsPanel({
         fetchLiveAspStatus().then((res) => {
           if (!cancelled) setAspStatus(res);
         }),
-        fetchLiveRelayerStatus(DEFAULT_TESTNET_PROFILE.relayerUrl, 97).then((res) => {
+        fetchLiveRelayerStatus(DEFAULT_TESTNET_PROFILE.relayerUrl, 97, {
+          onRateLimitRetry: (sec) => {
+            if (!cancelled) {
+              setWalletNotice(`Relayer busy — retrying automatically in ${sec}s…`);
+            }
+          },
+        }).then((res) => {
           if (!cancelled) setRelayerStatus(res);
         }),
       ]);
@@ -365,7 +405,7 @@ export function PrivacyPoolsPanel({
   const handleConnectMetaMask = async (targetChainId: 56 | 97) => {
     setWalletNotice(null);
     try {
-      // W9 fix: connect MetaMask BEFORE tearing down the existing ephemeral session so cancelling preserves it.
+      // Connect MetaMask before tearing down the existing ephemeral session so cancelling preserves it
       const s = await connectMetaMaskBrowserSession({ chainId: targetChainId, onProgress: setProving });
       const prevEngine = liveEngineRef.current;
       const prevSession = sessionRef.current;
@@ -786,7 +826,7 @@ export function PrivacyPoolsPanel({
   };
 
   // Flow 2: Private Send & Stealth (Transfer + Stealth PR #10 + EIP-712 Invoice)
-  // P0-5 / W3 fix: default Flow 2 recipient to a Keystore-registered Chain-97 Bob address
+  // Default Flow 2 recipient to a Keystore-registered Chain-97 recipient address
   // instead of an unregistered random address (which SDK rejects with RecipientViewingKeyUnregistered).
   const [transferAmount, setTransferAmount] = useState('0.003');
   const [transferRecipient, setTransferRecipient] = useState<string>(CHAIN97_REGISTERED_RECIPIENT);
@@ -895,8 +935,8 @@ export function PrivacyPoolsPanel({
   const swapQuoteRemainingSec = Math.max(0, Math.floor((swapQuoteExpiresAt - nowMs) / 1000));
 
   // Flow 4: Withdraw & 5-Guard Privacy Shield + Snapshot k_eff Monitor
-  // P0-5 / W3 fix: default to 'standard' (relayWithdraw) because Flow 1 deposit registers Keystore;
-  // SDK refuses registerAndWithdraw ('cold') once an account is already registered.
+  // Default to standard relayed withdrawal because Flow 1 deposit already registers Keystore;
+  // cold register-and-withdraw is reserved for unregistered recipients.
   const [withdrawKind, setWithdrawKind] = useState<'standard' | 'cold'>('standard');
   const [coldRegAck, setColdRegAck] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('0.0026');
@@ -914,13 +954,25 @@ export function PrivacyPoolsPanel({
   const [guardPoolSymbol, setGuardPoolSymbol] = useState<'BNB' | 'ppUSDT'>('BNB');
   const ragequitDetailsRef = useRef<HTMLDetailsElement | null>(null);
   const walletPanelRef = useRef<HTMLElement | null>(null);
+  const walletHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const scrollOpIdRef = useRef(0);
+
+  const focusWalletPanelAfterScroll = async (targetTab?: FlowTabId) => {
+    const scrollId = ++scrollOpIdRef.current;
+    const targetEl = walletPanelRef.current;
+    if (!targetEl) return;
+    await scrollIntoViewAsync(targetEl, { behavior: 'smooth', block: 'start' });
+    if (scrollId !== scrollOpIdRef.current) return;
+    const tabBtn = targetTab ? (document.getElementById(`pp-tab-${targetTab}`) as HTMLElement | null) : null;
+    (tabBtn ?? walletHeadingRef.current)?.focus({ preventScroll: true });
+  };
 
   const handleOpenWithdrawExit = () => {
     setActiveTab('withdraw');
     if (ragequitDetailsRef.current) {
       ragequitDetailsRef.current.open = true;
     }
-    walletPanelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    void focusWalletPanelAfterScroll('withdraw');
   };
 
   const withdrawNum = Number(withdrawAmount);
@@ -957,7 +1009,7 @@ export function PrivacyPoolsPanel({
     [selectedMainnetPool.kEffective, holdMinutes, withdrawFraction, isWithdrawFullExit],
   );
 
-  // 1-Click Real-World Presets
+  // Real-World Flow Presets (smooth-scroll + focus target flow; guides zero-balance users to 1-click live run)
   const applySalaryPreset = () => {
     const fresh = generateFreshSessionRecipient();
     setFreshRecipient(fresh);
@@ -966,14 +1018,18 @@ export function PrivacyPoolsPanel({
     setHoldMinutes(60);
     if (shieldedTotalBnb > 0) {
       setWithdrawAmount((shieldedTotalBnb * 0.75).toFixed(4));
+      setWalletNotice(
+        'Private Salary Payout preset loaded in Flow 4: 75% non-exact split, fresh 0-nonce recipient, 60-min hold target, and standard relayed withdraw.',
+      );
     } else {
       setWithdrawAmount(mode === 'bsc-mainnet-live' ? '0.015' : '0.0026');
+      setWalletNotice(
+        'Private Salary Payout preset loaded in Flow 4 (75% split · fresh 0-nonce recipient). Your shielded balance is currently 0.0000 — click "Send a Private Payment (Alice → Bob)" above for a full 1-click live run, or shield tBNB in Flow 1 first.',
+      );
     }
     setWithdrawFullAck(false);
     setActiveTab('withdraw');
-    setWalletNotice(
-      'Private Salary Payout preset loaded: 75% non-exact split, fresh 0-nonce recipient, 60-min hold target, and standard relayed withdraw.',
-    );
+    void focusWalletPanelAfterScroll('withdraw');
   };
 
   const applyYieldPreset = () => {
@@ -981,8 +1037,11 @@ export function PrivacyPoolsPanel({
     setActiveTab('swap');
     setPpUsdtPreviewAmt('10.5');
     setWalletNotice(
-      'ppUSDT Yield preset loaded: preview local Aave v3 shares (0 RPC leaks) and review Guard #5 exact-interest fingerprint protection.',
+      shieldedTotalBnb > 0
+        ? 'ppUSDT Yield preset loaded in Flow 3: local Aave v3 share calculator (0 RPC leaks) and Guard #5 exact-interest fingerprint protection ready.'
+        : 'ppUSDT Yield preset loaded in Flow 3: preview local Aave v3 shares (0 RPC leaks) and Guard #5 protection now, or run the 1-click Alice → Bob live flow above to fund a shielded note.',
     );
+    void focusWalletPanelAfterScroll('swap');
   };
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -1634,7 +1693,7 @@ export function PrivacyPoolsPanel({
                 </span>
               </div>
               <div className="judge-row">
-                <span className="badge badge--deposit">25% v2 Features (5/5)</span>
+                <span className="badge badge--deposit">25% v2 Features (5/5 Chain 97 · 8 Mainnet Txs)</span>
                 <span>
                   Live Mainnet:{' '}
                   <a href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.depositTxHash}`} target="_blank" rel="noopener noreferrer">
@@ -1652,7 +1711,7 @@ export function PrivacyPoolsPanel({
                   <a href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash}`} target="_blank" rel="noopener noreferrer">
                     ERC-5564 Stealth ↗
                   </a>{' '}
-                  + Chain-97 5/5 (incl. <code>RelaySwaps</code>).
+                  + Chain 97 5/5 (incl. <code>RelaySwaps</code> &amp; Dual-Verifier Lab).
                 </span>
               </div>
               <div className="judge-row">
@@ -1664,14 +1723,14 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--mainnet">15% Privacy</span>
                 <span>
-                  0 targeted shielded-pool RPC reads (vs 49–53 SDK baseline), Chain-97 PR #10 160B binding (4/4 reverts ·{' '}
+                  0 targeted shielded-pool RPC reads (vs 49–53 SDK baseline), Chain-97 PR #10 (open) 160B binding (4/4 reverts ·{' '}
                   <a href={PR10_LIVE_PROOF.authorReviewUrl} target="_blank" rel="noopener noreferrer">
-                    <strong>verified by PR #10 author {PR10_LIVE_PROOF.authorReviewAuthor} ↗</strong>
+                    <strong>independently checked by PR #10&apos;s author ({PR10_LIVE_PROOF.authorReviewAuthor}) ↗</strong>
                   </a>
                   ), 5-Guard Shield,{' '}
                   {onOpenVerify ? (
                     <button type="button" className="link-btn" onClick={onOpenVerify}>
-                      Open /verify Attack Lab ↗
+                      Open /verify Attack Lab &amp; Forge-a-Proof ↗
                     </button>
                   ) : null}
                 </span>
@@ -1679,9 +1738,13 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--neutral">10% Execution</span>
                 <span>
-                  Aligned with <strong>@0xprivacypools v1.10.1</strong> (Checked Payment Links, 0-RPC Keystore detect, local 6x Points, Cold Claim boundary) &amp; <strong>Dec 31 PQAI / Oxide TEE readiness</strong>,{' '}
+                  Aligned with <strong>@0xprivacypools v1.10.1</strong> &amp; <strong>Dec 31 PQAI / Oxide TEE readiness</strong>,{' '}
                   <a href={PR10_LIVE_PROOF.upstreamPr13Url} target="_blank" rel="noopener noreferrer">
-                    0xbow PR #13 ↗
+                    0xbow PR #13 (open) ↗
+                  </a>{' '}
+                  ·{' '}
+                  <a href="https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/15" target="_blank" rel="noopener noreferrer">
+                    0xbow PR #15 (open · Audit #011 fix) ↗
                   </a>
                   , self-operated Oracle ASP &amp; Relayer,{' '}
                   {onOpenAuditEvidence ? (
@@ -1693,12 +1756,11 @@ export function PrivacyPoolsPanel({
               </div>
             </div>
             <div className="callout callout--deposit mt-sm" role="note">
-              <strong>Upstream Peer Review (2026-12-30):</strong> 0xbow PR #10 author{' '}
-              <code>{PR10_LIVE_PROOF.authorReviewAuthor}</code> independently verified Twofold&apos;s Chain-97 Sourcify{' '}
+              <strong>Independent Check (2026-12-30):</strong> Independently checked by PR #10&apos;s author (<code>{PR10_LIVE_PROOF.authorReviewAuthor}</code>), an external contributor and fellow entrant — verified Twofold&apos;s Chain-97 Sourcify{' '}
               <code>exact_match</code> deployment (<code>0x81f4…84e5</code>), 160B calldata trailing hash{' '}
-              <code>0xe3e4…43db</code>, and fail-closed client rule:{' '}
+              <code>0xe3e4…43db</code>, and fail-closed client rule (PR #10 open; PR #13 open; PR #15 open):{' '}
               <a href={PR10_LIVE_PROOF.authorReviewUrl} target="_blank" rel="noopener noreferrer">
-                Read public verification on 0xbow-io/privacy-pools-v2-monorepo#10 ↗
+                Read comment on 0xbow-io/privacy-pools-v2-monorepo#10 ↗
               </a>
             </div>
           </div>
@@ -1707,15 +1769,17 @@ export function PrivacyPoolsPanel({
 
       {/* Dec 31, 2026 @0xbowio BN254 / PQAI Security Posture & Privacy Pools v2 Oxide Readiness */}
       <PqaiOxidePosturePanel
+        liveCheckOnMount={mode !== 'fork-evidence'}
         onOpenWithdrawExit={handleOpenWithdrawExit}
         onOpenMainnetWatch={onOpenAuditEvidence}
+        onOpenForgeLab={onOpenVerify}
       />
 
       {/* Main Interactive Privacy Pools v2 Wallet Panel */}
       <section ref={walletPanelRef} className="panel" aria-labelledby="pp-panel-heading">
         <div className="panel-header">
           <div>
-            <h2 id="pp-panel-heading" className="panel-title">
+            <h2 id="pp-panel-heading" ref={walletHeadingRef} tabIndex={-1} className="panel-title">
               Privacy Pools v2 Wallet — Live Shielded Execution
             </h2>
             <p className="panel-subtitle">
@@ -1798,7 +1862,11 @@ export function PrivacyPoolsPanel({
           <div className="wallet-strip-cell">
             <span className="wallet-strip-label">Relayer &amp; ZK Prover</span>
             <span className="wallet-strip-val mono">
-              {relayerStatus?.online ? `${feeBps} bps + 21k wei` : 'Degraded / Offline'}
+              {relayerStatus?.online
+                ? `${feeBps} bps + 21k wei`
+                : relayerStatus?.rateLimited
+                  ? `Busy — retry in ${relayerStatus.retryAfterSec ?? 5}s`
+                  : 'Degraded / Offline'}
             </span>
             <span className="field-hint">
               {proving.phase === 'idle' ? 'Web Worker Ready · 6 Circuits Pinned' : proving.phase}
@@ -1806,16 +1874,19 @@ export function PrivacyPoolsPanel({
           </div>
         </div>
 
-        {/* Portfolio Local 6x Privacy Points Estimator (0xbow v1.10.0 · 0 External APIs) */}
-        <details className="disclosure-card mt-sm" open>
+        {/* Portfolio Local 6x Privacy Points Estimator (Collapsed by Default — Pre-Oxide Guidance) */}
+        <details className="disclosure-card mt-sm" data-testid="points-estimator-disclosure">
           <summary>
             <span>
               Privacy Points Estimator ({privacyPointsEstimate.currentTier.multiplier}x Early Rate ·{' '}
               <strong className="mono">{privacyPointsEstimate.totalEstimatedPoints.toLocaleString('en-US')} pts</strong> ·{' '}
-              Local Formula Estimate · 0 External APIs)
+              Pre-Oxide: avoid parking long-term funds solely for points)
             </span>
           </summary>
           <div className="disclosure-body">
+            <div className="callout callout--spend mb-sm" role="note">
+              <strong>Pre-Oxide: avoid parking long-term funds solely for points.</strong> Until Oxide TEE co-verification activates on BSC Mainnet PoolVault, prefer short-lived shield → transfer / swap / payout flows over long-term idle vault parking.
+            </div>
             <div className="btn-row mb-sm">
               <span className="badge badge--deposit">Local Formula Estimate</span>
               <span className="badge badge--mainnet">{privacyPointsEstimate.currentTier.label}</span>

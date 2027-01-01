@@ -29,7 +29,7 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npx vitest run --reporter=default --reporter=json --outputFile=/tmp/test-nym-transport.json
 
       - name: Install infra/chain97 dependencies
         working-directory: infra/chain97
@@ -40,28 +40,28 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npx vitest run --reporter=default --reporter=json --outputFile=/tmp/test-chain-mirror.json
 
       - name: Install & test services/asp
         working-directory: services/asp
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npx vitest run --reporter=default --reporter=json --outputFile=/tmp/test-asp.json
 
       - name: Install & test packages/core
         working-directory: packages/core
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npx vitest run --reporter=default --reporter=json --outputFile=/tmp/test-core.json
 
       - name: Install & test apps/cli
         working-directory: apps/cli
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npx vitest run --reporter=default --reporter=json --outputFile=/tmp/test-cli.json
 
       - name: Install, typecheck, build & test apps/web
         working-directory: apps/web
@@ -69,4 +69,26 @@ jobs:
           npm ci
           npm run typecheck
           npm run build
-          npm test
+          npx vitest run --reporter=default --reporter=json --outputFile=/tmp/test-web.json
+
+      - name: Verify README.md & evidence.json test counts match actual CI results
+        run: |
+          ACTUAL=$(node -e '
+            const fs = require("fs");
+            const map = {
+              "packages/nym-transport": "/tmp/test-nym-transport.json",
+              "packages/chain-mirror": "/tmp/test-chain-mirror.json",
+              "services/asp": "/tmp/test-asp.json",
+              "packages/core": "/tmp/test-core.json",
+              "apps/cli": "/tmp/test-cli.json",
+              "apps/web": "/tmp/test-web.json",
+            };
+            const out = {};
+            for (const [k, p] of Object.entries(map)) {
+              const r = JSON.parse(fs.readFileSync(p, "utf8"));
+              if (r.numFailedTests > 0) process.exit(1);
+              out[k] = r.numPassedTests;
+            }
+            console.log(JSON.stringify(out));
+          ')
+          node tools/check-readme-evidence-sync.mjs --actual "$ACTUAL"

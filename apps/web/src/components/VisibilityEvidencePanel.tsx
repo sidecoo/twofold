@@ -6,6 +6,7 @@ const ACTOR_LABELS: Record<string, string> = {
   counterparty: 'Counterparty',
   operator: 'ASP / Relayer',
   rpc_provider: 'RPC',
+  tee_co_verifier: 'Oxide TEE (Future v2)',
   nym_exit: 'Nym Exit (CLI)',
   doh_resolver: 'Quad9 DoH (CLI)',
   nym_bootstrap: 'Nym Setup (CLI)',
@@ -23,7 +24,11 @@ const EVIDENCE_KINDS: ReadonlyArray<'all' | EvidenceEntry['kind']> = [
   'test',
 ];
 
-export function VisibilityEvidencePanel() {
+export interface VisibilityEvidencePanelProps {
+  readonly view?: 'all' | 'visibility' | 'evidence';
+}
+
+export function VisibilityEvidencePanel({ view = 'all' }: VisibilityEvidencePanelProps = {}) {
   const [selectedFact, setSelectedFact] = useState<{ fact: VisibilityFact; actor: string } | null>(null);
   const [kindFilter, setKindFilter] = useState<'all' | EvidenceEntry['kind']>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,9 +62,13 @@ export function VisibilityEvidencePanel() {
     return { byKind, mainnetTxs, testnetTxs, forkTxs };
   }, []);
 
+  const showVisibility = view === 'all' || view === 'visibility';
+  const showEvidence = view === 'all' || view === 'evidence';
+
   return (
     <div className="tabpanel-inner">
       {/* Visibility Matrix directly reading visibility.json */}
+      {showVisibility && (
       <section className="panel" aria-labelledby="vis-heading">
         <div className="panel-header">
           <div>
@@ -130,8 +139,10 @@ export function VisibilityEvidencePanel() {
           </div>
         )}
       </section>
+      )}
 
       {/* Verifiable Evidence Ledger directly reading evidence.json */}
+      {showEvidence && (
       <section className="panel" aria-labelledby="ev-heading">
         <div className="panel-header">
           <div>
@@ -204,6 +215,7 @@ export function VisibilityEvidencePanel() {
           ))}
         </ul>
       </section>
+      )}
     </div>
   );
 }

@@ -1,7 +1,12 @@
 import { NATIVE_ASSET_ADDRESS, NoteStatus, type Address, type Hex, type Note } from '@0xbow/privacy-pools-v2-sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { EgressRefused } from '../../nym-transport/src/index.ts';
 import {
   BOUND_PAYOUT_ROUTING_LENGTH,
+  BSC_MAINNET_READONLY_PROFILE,
+  CHAIN97_DUAL_VERIFIER_LAB,
+  DUAL_VERIFIER_LAB_DISCLAIMER,
+  DUAL_VERIFIER_LAB_ERROR_SELECTOR,
   EIP1967_IMPLEMENTATION_SLOT,
   ETHBEAT_COMPARISON_ROWS,
   MAX_RELAY_BATCH,
@@ -10,26 +15,35 @@ import {
   PAYOUT_ROUTING_LENGTH,
   PR10_ERROR_SELECTORS,
   PR10_ERROR_SIGNATURES,
+  SecondVerifierRefusalError,
+  VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS,
   WRONG_EPHEMERAL_PUBKEY,
+  assertSecondVerifierEndpointAllowed,
   checkMainnetPqaiProxies,
   checkPr10RelayCall,
   checkLabelReuseForRecipient,
+  clearRelayerDetailsCache,
   computeAnnouncementHash,
   computeAnonymityReportFromSnapshot,
   computeEffectiveAnonymitySet,
+  createProfileEgressPolicy,
   decodePayoutData,
   encodeBoundPayoutData,
   encodePlainPayoutData,
   evaluatePqaiOperationalPosture,
   evaluateSpendPrivacyAdvisory,
+  fetchRelayerDetailsWithRetry,
   getBaselinePqaiWatchReport,
   hexByteLength,
   parseEip1967Implementation,
   planBatchWithdrawal,
+  prepareWitnessForSecondVerifier,
   selectNotesForSpend,
+  simulateForgeProofLabOffline,
   simulateIntL06aAttack,
   type BoundAnnouncement,
   type PayoutRouting,
+  type SecondVerifierAttestation,
 } from '../src/index.ts';
 
 describe('0xbow PR #10 (INTL-06(a)) ERC-5564 Proof-Context Announcement Binding', () => {
@@ -289,68 +303,243 @@ describe('Zero-Extra-RPC Effective Anonymity Monitor (Tutela / arXiv:2510.09433)
   });
 });
 
-describe('0xbow BSC Mainnet PQAI Proxy Watcher & ETHBEAT Comparison', () => {
-  it('detects unchanged baseline vs PoolVault PQAI second-verifier proxy upgrade with 0 targeted RPC reads', async () => {
+describe('0xbow BSC Mainnet PQAI Proxy Watcher (4 Honest States) & ETHBEAT Comparison', () => {
+  it('enforces all 4 honest states: BASELINE_UNCHANGED, IMPLEMENTATION_CHANGED_UNVERIFIED, OXIDE_VERIFIED, and RPC_UNAVAILABLE', async () => {
     const baseline = getBaselinePqaiWatchReport();
     expect(baseline.entries.length).toBe(6);
     expect(baseline.targetedRpcCalls).toBe(0);
+    expect(baseline.state).toBe('BASELINE_UNCHANGED');
     expect(baseline.anyUpgradeDetected).toBe(false);
+    expect(baseline.pqaiSecondVerifierLive).toBe(false);
+    expect(VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS.size).toBe(0);
     expect(ETHBEAT_COMPARISON_ROWS.length).toBeGreaterThanOrEqual(5);
 
-    const newImpl = '0x1111111111111111111111111111111111111111' as Address;
-    const report = await checkMainnetPqaiProxies({
-      async getStorageAt({ address, slot }) {
-        expect(slot).toBe(EIP1967_IMPLEMENTATION_SLOT);
-        const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
-        const impl = match.name === 'PoolVault' ? newImpl : match.baselineImplementation;
-        return `0x${impl.slice(2).padStart(64, '0')}` as Hex;
-      },
-    });
-    expect(report.targetedRpcCalls).toBe(0);
-    expect(report.publicStorageReads).toBe(6);
-    expect(report.anyUpgradeDetected).toBe(true);
-    expect(report.pqaiSecondVerifierLive).toBe(true);
     expect(parseEip1967Implementation(`0x${'0'.repeat(24)}5f89cd5c3610c2ad870b1b33126d209fecdb69c7`)).toBe(
       '0x5f89cd5c3610c2ad870b1b33126d209fecdb69c7',
     );
+    expect(parseEip1967Implementation('0x')).toBeNull();
+    expect(parseEip1967Implementation(undefined)).toBeNull();
+
+    // 1. Unverified PoolVault implementation change MUST NOT turn green (stays IMPLEMENTATION_CHANGED_UNVERIFIED)
+    const unverifiedNewImpl = '0x1111111111111111111111111111111111111111' as Address;
+    const unverifiedReport = await checkMainnetPqaiProxies({
+      async getStorageAt({ address, slot }) {
+        expect(slot).toBe(EIP1967_IMPLEMENTATION_SLOT);
+        const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
+        const impl = match.name === 'PoolVault' ? unverifiedNewImpl : match.baselineImplementation;
+        return `0x${impl.slice(2).padStart(64, '0')}` as Hex;
+      },
+    });
+    expect(unverifiedReport.state).toBe('IMPLEMENTATION_CHANGED_UNVERIFIED');
+    expect(unverifiedReport.anyUpgradeDetected).toBe(true);
+    expect(unverifiedReport.pqaiSecondVerifierLive).toBe(false);
+    const unverifiedPosture = evaluatePqaiOperationalPosture(unverifiedReport);
+    expect(unverifiedPosture.oxideLive).toBe(false);
+    expect(unverifiedPosture.riskLevel).toBe('unverified-upgrade');
+    expect(unverifiedPosture.fundsAtRiskPreOxide).toBe(true);
+
+    // 2. Empty ('0x'), zero (0x00..00 on upgradeable proxy), or thrown RPC error MUST return RPC_UNAVAILABLE (NEVER green!)
+    for (const badMode of ['empty', 'zero', 'throw'] as const) {
+      const rpcFailReport = await checkMainnetPqaiProxies({
+        async getStorageAt({ address }) {
+          const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
+          if (match.name === 'PoolVault') {
+            if (badMode === 'empty') return '0x';
+            if (badMode === 'zero') return `0x${'0'.repeat(64)}` as Hex;
+            throw new Error('RPC timeout');
+          }
+          return `0x${match.baselineImplementation.slice(2).padStart(64, '0')}` as Hex;
+        },
+      });
+      expect(rpcFailReport.state).toBe('RPC_UNAVAILABLE');
+      expect(rpcFailReport.pqaiSecondVerifierLive).toBe(false);
+      expect(rpcFailReport.rpcErrorsCount).toBe(1);
+      const failPosture = evaluatePqaiOperationalPosture(rpcFailReport);
+      expect(failPosture.oxideLive).toBe(false);
+      expect(failPosture.riskLevel).toBe('rpc-unavailable');
+      expect(failPosture.fundsAtRiskPreOxide).toBe(true);
+    }
+
+    // 3. ONLY a PoolVault implementation matching an officially published Oxide address turns green (OXIDE_VERIFIED)
+    const officialOxideImpl = '0x2222222222222222222222222222222222222222' as Address;
+    const oxideReport = await checkMainnetPqaiProxies(
+      {
+        async getStorageAt({ address }) {
+          const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
+          const impl = match.name === 'PoolVault' ? officialOxideImpl : match.baselineImplementation;
+          return `0x${impl.slice(2).padStart(64, '0')}` as Hex;
+        },
+      },
+      { verifiedOxideImplementations: [officialOxideImpl] },
+    );
+    expect(oxideReport.state).toBe('OXIDE_VERIFIED');
+    expect(oxideReport.pqaiSecondVerifierLive).toBe(true);
+    const oxidePosture = evaluatePqaiOperationalPosture(oxideReport);
+    expect(oxidePosture.oxideLive).toBe(true);
+    expect(oxidePosture.riskLevel).toBe('hardened-dual-verifier');
+    expect(oxidePosture.fundsAtRiskPreOxide).toBe(false);
+    expect(oxidePosture.historyPrivacyUnaffected).toBe(true);
   });
 
-  it('models 0xbow Dec 31, 2026 PQAI / Oxide TEE posture accurately before and after PoolVault upgrade', async () => {
+  it('models 0xbow Dec 31, 2026 PQAI / Oxide TEE posture with explicit TEE hardware trust disclosure', () => {
     expect(OXBOW_PQAI_DEC31_ADVISORY.officialBlogUrl).toBe(
       'https://0xbow.io/blog/pqai-update-privacy-pools-v1-deposits-frozen-v2-migration-live',
     );
     expect(OXBOW_PQAI_DEC31_ADVISORY.officialAppUrl).toBe('https://privacypools.com');
     expect(OXBOW_PQAI_DEC31_ADVISORY.officialV1MigrationUrl).toBe('https://v1.privacypools.com');
     expect(OXBOW_PQAI_DEC31_ADVISORY.v1Status).toBe('DEPOSITS_FROZEN_IMMUTABLE');
-    expect(OXBOW_PQAI_DEC31_ADVISORY.v1FrozenDate).toBe('2026-12-31');
-    expect(OXBOW_PQAI_DEC31_ADVISORY.v2EntrypointBscMainnet).toBe(
-      '0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3',
-    );
-    expect(OXBOW_PQAI_DEC31_ADVISORY.secondVerifierName).toContain('Oxide');
+    expect(OXBOW_PQAI_DEC31_ADVISORY.teeTrustDisclosure).toContain('NOT post-quantum');
     expect(OXBOW_PQAI_DEC31_ADVISORY.forgedProofRiskScope.fundsAtRiskPreOxide).toBe(true);
     expect(OXBOW_PQAI_DEC31_ADVISORY.forgedProofRiskScope.pastPrivacyHistoryExposed).toBe(false);
 
     const preOxide = evaluatePqaiOperationalPosture(getBaselinePqaiWatchReport());
+    expect(preOxide.state).toBe('BASELINE_UNCHANGED');
     expect(preOxide.oxideLive).toBe(false);
     expect(preOxide.riskLevel).toBe('elevated-pre-oxide');
     expect(preOxide.fundsAtRiskPreOxide).toBe(true);
-    expect(preOxide.historyPrivacyUnaffected).toBe(true);
     expect(preOxide.recommendedVaultPosture).toContain('short-lived');
+  });
+});
 
-    const upgradedReport = await checkMainnetPqaiProxies({
-      async getStorageAt({ address }) {
-        const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
-        const impl =
-          match.name === 'PoolVault'
-            ? ('0x2222222222222222222222222222222222222222' as Address)
-            : match.baselineImplementation;
-        return `0x${impl.slice(2).padStart(64, '0')}` as Hex;
+describe('Client Second-Verifier Guardrails (TEE Attestation + EgressPolicy) & Chain-97 Dual-Verifier Lab', () => {
+  const expectedMeasurement = `0x${'ab'.repeat(32)}` as Hex;
+  const validSig = `0x${'cd'.repeat(65)}` as Hex;
+  const validAttestation: SecondVerifierAttestation = {
+    provider: 'simulated-cosigner',
+    hardwarePlatform: 'intel-tdx',
+    enclaveMeasurementHex: expectedMeasurement,
+    issuedAtSec: 1_800_000_000,
+    expiresAtSec: 1_800_003_600,
+    quoteSignatureHex: validSig,
+    verifiedByClient: true,
+  };
+
+  it('refuses transmitting private witness if TEE endpoint is not in EgressPolicy allowlist', () => {
+    const policy = createProfileEgressPolicy(BSC_MAINNET_READONLY_PROFILE, 'spend');
+    expect(() =>
+      assertSecondVerifierEndpointAllowed('https://rogue-tee.attacker.example/v1/verify', policy),
+    ).toThrow(EgressRefused);
+
+    expect(() =>
+      prepareWitnessForSecondVerifier({
+        endpointUrl: 'https://rogue-tee.attacker.example/v1/verify',
+        attestation: validAttestation,
+        expectedMeasurements: [expectedMeasurement],
+        egressPolicy: policy,
+        encryptedWitnessPayload: new Uint8Array([1, 2, 3, 4]),
+        nowSec: 1_800_000_100,
+      }),
+    ).toThrow(EgressRefused);
+  });
+
+  it('refuses transmitting private witness if remote attestation is unverified, expired, or mismatched', () => {
+    const policy = createProfileEgressPolicy(BSC_MAINNET_READONLY_PROFILE, 'spend', {
+      extraHosts: ['oxide-tee.0xbow.io'],
+    });
+    const payload = new Uint8Array([10, 20, 30]);
+
+    expect(() =>
+      prepareWitnessForSecondVerifier({
+        endpointUrl: 'https://oxide-tee.0xbow.io/v1/verify',
+        attestation: { ...validAttestation, verifiedByClient: false },
+        expectedMeasurements: [expectedMeasurement],
+        egressPolicy: policy,
+        encryptedWitnessPayload: payload,
+        nowSec: 1_800_000_100,
+      }),
+    ).toThrow(SecondVerifierRefusalError);
+
+    expect(() =>
+      prepareWitnessForSecondVerifier({
+        endpointUrl: 'https://oxide-tee.0xbow.io/v1/verify',
+        attestation: { ...validAttestation, enclaveMeasurementHex: `0x${'ff'.repeat(32)}` as Hex },
+        expectedMeasurements: [expectedMeasurement],
+        egressPolicy: policy,
+        encryptedWitnessPayload: payload,
+        nowSec: 1_800_000_100,
+      }),
+    ).toThrow(/measurement/i);
+
+    expect(() =>
+      prepareWitnessForSecondVerifier({
+        endpointUrl: 'https://oxide-tee.0xbow.io/v1/verify',
+        attestation: validAttestation,
+        expectedMeasurements: [expectedMeasurement],
+        egressPolicy: policy,
+        encryptedWitnessPayload: payload,
+        nowSec: 1_800_009_999,
+      }),
+    ).toThrow(/expired/i);
+
+    // Passes ONLY when both EgressPolicy allowlist AND attestation succeed
+    const ok = prepareWitnessForSecondVerifier({
+      endpointUrl: 'https://oxide-tee.0xbow.io/v1/verify',
+      attestation: validAttestation,
+      expectedMeasurements: [expectedMeasurement],
+      egressPolicy: policy,
+      encryptedWitnessPayload: payload,
+      nowSec: 1_800_000_100,
+    });
+    expect(ok.allowed).toBe(true);
+    expect(ok.encryptedWitnessBytes).toBe(3);
+    expect(ok.trustBoundaryNote).toContain('NOT post-quantum');
+  });
+
+  it('models the Chain-97 DualVerifierLab pair (Pool A drained vs Pool B reverted) with explicit disclaimer', () => {
+    expect(CHAIN97_DUAL_VERIFIER_LAB.chainId).toBe(97);
+    expect(CHAIN97_DUAL_VERIFIER_LAB.disclaimer).toBe(DUAL_VERIFIER_LAB_DISCLAIMER);
+    const sim = simulateForgeProofLabOffline('unit-test');
+    expect(sim.poolA.drained).toBe(true);
+    expect(sim.poolB.drained).toBe(false);
+    expect(sim.poolB.reverted).toBe(true);
+    expect(sim.poolB.errorSelector).toBe(DUAL_VERIFIER_LAB_ERROR_SELECTOR);
+  });
+});
+
+describe('Relayer /v1/details Cache & HTTP 429 Retry-After Handling (P0-1)', () => {
+  it('caches /v1/details and retries HTTP 429 honoring retry-after-relay instead of aborting', async () => {
+    clearRelayerDetailsCache();
+    let calls = 0;
+    const sleeps: number[] = [];
+    const notices: Array<{ sec: number; attempt: number }> = [];
+
+    const mockDetails = {
+      chainId: 97,
+      relayerAddress: '0xf9fEB8c612428a989bd67E4ed19beca3D01DD51c' as Address,
+      contracts: {},
+      assets: [],
+    };
+
+    const httpClient = {
+      get: vi.fn(async (): Promise<typeof mockDetails> => {
+        calls += 1;
+        if (calls === 1) {
+          const err = Object.assign(new Error('HTTP 429 Too Many Requests'), {
+            status: 429,
+            retryAfterSeconds: 3,
+          });
+          throw err;
+        }
+        return mockDetails;
+      }) as unknown as <T>(url: string) => Promise<T>,
+    };
+
+    const url = 'https://twofold-relay.sidecoo.com/v1/details/evm/97';
+    const first = await fetchRelayerDetailsWithRetry(httpClient, url, {
+      onRateLimitRetry: (sec, attempt) => notices.push({ sec, attempt }),
+      sleep: async (ms) => {
+        sleeps.push(ms);
       },
     });
-    const postOxide = evaluatePqaiOperationalPosture(upgradedReport);
-    expect(postOxide.oxideLive).toBe(true);
-    expect(postOxide.riskLevel).toBe('hardened-dual-verifier');
-    expect(postOxide.fundsAtRiskPreOxide).toBe(false);
-    expect(postOxide.historyPrivacyUnaffected).toBe(true);
+    expect(first.relayerAddress).toBe(mockDetails.relayerAddress);
+    expect(calls).toBe(2);
+    expect(sleeps).toEqual([3000]);
+    expect(notices).toEqual([{ sec: 3, attempt: 1 }]);
+
+    // Second call hits cache with ZERO extra HTTP requests
+    const second = await fetchRelayerDetailsWithRetry(httpClient, url);
+    expect(second.relayerAddress).toBe(mockDetails.relayerAddress);
+    expect(calls).toBe(2);
+    clearRelayerDetailsCache();
   });
 });

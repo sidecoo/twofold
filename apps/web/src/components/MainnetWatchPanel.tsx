@@ -49,7 +49,11 @@ const INITIAL_SNAPSHOT: DisplaySnapshot = {
   liveRefreshed: false,
 };
 
-export function MainnetWatchPanel() {
+export interface MainnetWatchPanelProps {
+  readonly view?: 'all' | 'proofs-k-eff' | 'oxide-ethbeat';
+}
+
+export function MainnetWatchPanel({ view = 'all' }: MainnetWatchPanelProps = {}) {
   const [pqaiReport, setPqaiReport] = useState<PqaiWatchReport>(() => getBaselinePqaiWatchReport());
   const [pqaiLiveRefreshed, setPqaiLiveRefreshed] = useState(false);
   const [pqaiBusy, setPqaiBusy] = useState(false);
@@ -154,8 +158,13 @@ export function MainnetWatchPanel() {
     }
   };
 
+  const showProofsAndMonitor = view === 'all' || view === 'proofs-k-eff';
+  const showOxideAndEthbeat = view === 'all' || view === 'oxide-ethbeat';
+
   return (
     <div className="tabpanel-inner">
+      {showProofsAndMonitor && (
+        <>
       {/* Card 0: Live BSC Mainnet (Chain 56) 0xbow Nym + 0-Targeted-RPC Proofs */}
       <section className="panel" aria-labelledby="mainnet-live-proof-heading">
         <div className="panel-header">
@@ -481,7 +490,11 @@ export function MainnetWatchPanel() {
           </div>
         </div>
       </section>
+        </>
+      )}
 
+      {showOxideAndEthbeat && (
+        <>
       {/* Card 2: ETHBEAT 2026-12-23 0-RPC Leakage Comparison */}
       <section className="panel" aria-labelledby="ethbeat-heading">
         <div className="panel-header">
@@ -554,14 +567,39 @@ export function MainnetWatchPanel() {
             >
               {pqaiBusy ? 'Checking 6 EIP-1967 Slots…' : 'Check Live Mainnet EIP-1967 Slots (0 Targeted RPC)'}
             </button>
-            <span className={`badge ${pqaiPosture.oxideLive ? 'badge--deposit' : 'badge--spend'}`}>
+            <span
+              className={`badge ${
+                pqaiPosture.state === 'OXIDE_VERIFIED'
+                  ? 'badge--deposit'
+                  : pqaiPosture.state === 'RPC_UNAVAILABLE'
+                    ? 'badge--danger'
+                    : 'badge--spend'
+              }`}
+            >
               {pqaiPosture.statusBadge}
             </span>
           </div>
         </div>
 
-        <div className={`callout ${pqaiPosture.oxideLive ? 'callout--deposit' : 'callout--spend'} mb-sm`} role="status">
-          <strong>{pqaiPosture.oxideLive ? 'Upgrade Detected:' : 'Pre-Oxide Operational Guidance:'}</strong>{' '}
+        <div
+          className={`callout ${
+            pqaiPosture.state === 'OXIDE_VERIFIED'
+              ? 'callout--deposit'
+              : pqaiPosture.state === 'RPC_UNAVAILABLE'
+                ? 'callout--danger'
+                : 'callout--spend'
+          } mb-sm`}
+          role="status"
+        >
+          <strong>
+            {pqaiPosture.state === 'OXIDE_VERIFIED'
+              ? 'Oxide Verified:'
+              : pqaiPosture.state === 'IMPLEMENTATION_CHANGED_UNVERIFIED'
+                ? 'Unverified Proxy Upgrade:'
+                : pqaiPosture.state === 'RPC_UNAVAILABLE'
+                  ? 'RPC Check Unavailable:'
+                  : 'Pre-Oxide Operational Guidance:'}
+          </strong>{' '}
           {pqaiPosture.recommendedVaultPosture}{' '}
           <strong>Past deposit/withdrawal privacy history is NOT affected</strong> by BN254 soundness risk.{' '}
           <a
@@ -621,16 +659,22 @@ export function MainnetWatchPanel() {
                   <th>{entry.name}</th>
                   <td data-label="Mainnet Address" className="mono">{entry.address}</td>
                   <td data-label="EIP-1967 Impl" className="mono">
-                    {entry.upgradeable ? entry.currentImplementation : 'Non-Proxy (Immutable)'}
+                    {entry.status === 'RPC_UNAVAILABLE'
+                      ? `Unavailable (${entry.readError ?? 'RPC error'})`
+                      : entry.upgradeable
+                        ? (entry.currentImplementation ?? 'Unavailable')
+                        : 'Non-Proxy (Immutable)'}
                   </td>
                   <td data-label="Status">
                     <span
                       className={`badge ${
-                        entry.status === 'UPGRADE_DETECTED'
-                          ? 'badge--spend'
-                          : entry.status === 'IMMUTABLE_NON_PROXY'
-                            ? 'badge--neutral'
-                            : 'badge--deposit'
+                        entry.status === 'OXIDE_VERIFIED'
+                          ? 'badge--deposit'
+                          : entry.status === 'RPC_UNAVAILABLE'
+                            ? 'badge--danger'
+                            : entry.status === 'IMPLEMENTATION_CHANGED_UNVERIFIED'
+                              ? 'badge--spend'
+                              : 'badge--neutral'
                       }`}
                     >
                       {entry.status}
@@ -643,6 +687,8 @@ export function MainnetWatchPanel() {
           </table>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -285,6 +285,109 @@ export interface CreateTwofoldWalletOptions {
   readonly swapQuoteProvider?: ISwapQuoteProvider;
   /** Optional allowlisted LiFi-compatible swap routers decoded locally with 0 RPC leaks. */
   readonly allowedSwapRouters?: readonly Address[];
+  /** Optional callback invoked when `/v1/details` hits HTTP 429 and retries after `retry-after-relay`. */
+  readonly onRelayerRateLimitRetry?: (retryAfterSec: number, attempt: number) => void;
+}
+
+const RELAYER_DETAILS_TTL_MS = 5 * 60_000;
+const relayerDetailsCache = new Map<string, { value: RelayerChainDetails<Address>; expiresAt: number }>();
+const relayerDetailsInflight = new Map<string, Promise<RelayerChainDetails<Address>>>();
+
+/** Clears the in-process `/v1/details` cache (intended for tests or manual force-refresh). */
+export function clearRelayerDetailsCache(): void {
+  relayerDetailsCache.clear();
+  relayerDetailsInflight.clear();
+}
+
+export interface FetchRelayerDetailsOptions {
+  readonly maxRetries?: number;
+  readonly maxWaitMs?: number;
+  readonly defaultRetrySec?: number;
+  readonly bypassCache?: boolean;
+  readonly onRateLimitRetry?: (retryAfterSec: number, attempt: number) => void;
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+function extractHttpStatus(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const e = err as { status?: unknown; statusCode?: unknown; message?: unknown };
+  if (typeof e.status === 'number') return e.status;
+  if (typeof e.statusCode === 'number') return e.statusCode;
+  if (typeof e.message === 'string' && /\b429\b/.test(e.message)) return 429;
+  return undefined;
+}
+
+function extractRetryAfterSec(err: unknown, fallbackSec: number): number {
+  if (err && typeof err === 'object') {
+    const e = err as { retryAfterSeconds?: unknown; retryAfter?: unknown; headers?: Record<string, string> };
+    if (typeof e.retryAfterSeconds === 'number' && e.retryAfterSeconds > 0) return e.retryAfterSeconds;
+    if (typeof e.retryAfter === 'number' && e.retryAfter > 0) return e.retryAfter;
+    const h =
+      e.headers?.['retry-after-relay'] ??
+      e.headers?.['retry-after-details'] ??
+      e.headers?.['retry-after'];
+    if (h) {
+      const parsed = Number.parseInt(h, 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return fallbackSec;
+}
+
+/**
+ * Fetches `/v1/details/evm/:chainId` with in-process TTL caching (5 min), concurrent in-flight
+ * deduplication, and automatic HTTP 429 retry honoring `retry-after-relay` / `retry-after-details`
+ * so concurrent Alice/Bob or multi-visitor sessions do not abort on transient rate limits.
+ */
+export async function fetchRelayerDetailsWithRetry(
+  httpClient: { get<T>(url: string): Promise<T> },
+  url: string,
+  opts: FetchRelayerDetailsOptions = {},
+): Promise<RelayerChainDetails<Address>> {
+  const now = Date.now();
+  if (!opts.bypassCache) {
+    const cached = relayerDetailsCache.get(url);
+    if (cached && cached.expiresAt > now) {
+      return cached.value;
+    }
+    const inflight = relayerDetailsInflight.get(url);
+    if (inflight) return inflight;
+  }
+
+  const maxRetries = opts.maxRetries ?? 2;
+  const maxWaitMs = opts.maxWaitMs ?? 65_000;
+  const defaultRetrySec = opts.defaultRetrySec ?? 5;
+  const sleepFn = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  const run = (async () => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const value = await httpClient.get<RelayerChainDetails<Address>>(url);
+        relayerDetailsCache.set(url, { value, expiresAt: Date.now() + RELAYER_DETAILS_TTL_MS });
+        return value;
+      } catch (err) {
+        if (extractHttpStatus(err) === 429 && attempt < maxRetries) {
+          const retrySec = extractRetryAfterSec(err, defaultRetrySec);
+          const waitMs = Math.min(Math.max(1_000, retrySec * 1_000), maxWaitMs);
+          opts.onRateLimitRetry?.(Math.ceil(waitMs / 1_000), attempt + 1);
+          await sleepFn(waitMs);
+          continue;
+        }
+        throw err;
+      }
+    }
+  })();
+
+  if (!opts.bypassCache) {
+    relayerDetailsInflight.set(url, run);
+  }
+  try {
+    return await run;
+  } finally {
+    if (relayerDetailsInflight.get(url) === run) {
+      relayerDetailsInflight.delete(url);
+    }
+  }
 }
 
 export interface DepositResult {
@@ -563,11 +666,12 @@ export class TwofoldWallet {
     let relayerInfo: RelayerInfo<Address> | undefined;
     let relayerHandle: StealthRelayerHandle | undefined;
     if (role === 'spend') {
+      const detailsUrl = `${profile.relayerUrl.replace(/\/$/, '')}/v1/details/evm/${profile.chainId}`;
       relayerDetails =
         options.relayerDetails ??
-        (await httpClient.get<RelayerChainDetails<Address>>(
-          `${profile.relayerUrl.replace(/\/$/, '')}/v1/details/evm/${profile.chainId}`,
-        ));
+        (await fetchRelayerDetailsWithRetry(httpClient, detailsUrl, {
+          onRateLimitRetry: options.onRelayerRateLimitRetry,
+        }));
       relayerInfo = relayerInfoFromDetails(
         { url: profile.relayerUrl, name: `twofold-${profile.chainId}` },
         relayerDetails,

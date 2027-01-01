@@ -1,0 +1,55 @@
+{
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "deployedAt": "2027-01-01T13:04:12.086Z",
+  "disclaimer": "Simulated broken verifier & simulated co-signer on Chain 97 — not Aztec Oxide; demonstrates why v2 dual-verifier blocks forged BN254 proofs.",
+  "deployer": "0x29Ff2FCc35168871995A8D09E4a01Bb1746A48c4",
+  "secondVerifierSigner": "0xAA7A2eB3f0EC7C38b8ebb6C4ee1d4d99B1b8eE1A",
+  "contracts": {
+    "simulatedBrokenBN254Verifier": "0x99a5e52df4ab2599c68553f4cfbe15aa8d9e9a79",
+    "singleVerifierLabPool": "0x2afeaa322995ffa480000ff1f1e2168a2faa4007",
+    "dualVerifierLabPool": "0x0255de0833f823d51bc20973fa9a4c254e9800af"
+  },
+  "deployTxs": {
+    "simulatedBrokenBN254Verifier": {
+      "hash": "0xb74a36f2719ee2e9f296dd1324eb7fcc0fd783b348bbb16bb43d57e064038ef9",
+      "blockNumber": 151881273,
+      "gasUsed": 136545
+    },
+    "singleVerifierLabPool": {
+      "hash": "0x3c6b59e8b7c711b95c94b589eb37aaae44e0958d6608f8c5a3601c738e040bf9",
+      "blockNumber": 151881279,
+      "gasUsed": 324309
+    },
+    "dualVerifierLabPool": {
+      "hash": "0xc37e1cc68afe26d753e298c4da473c03043197051e615a54befe820c2c0ea33c",
+      "blockNumber": 151881285,
+      "gasUsed": 472992
+    }
+  },
+  "liveProofs": {
+    "forgedProofHex": "0x464f524745445f424e3235345f50524f4f465f54574f464f4c445f434841494e39375f4c41425f323032375f30315f3031",
+    "forgedNullifier": "0x0a0c7654c15a31f3f40eba418c65080c255bd3ad62bb9c12a3af4b4d3ec1d832",
+    "drainAmountWei": "100000000000000",
+    "poolA_forgedDrainTx": {
+      "hash": "0x876a43139d463cf5865f66b97eb5ff1fd9e23aece610c8c9274e94021ab09d09",
+      "blockNumber": 151881288,
+      "gasUsed": 58663,
+      "status": "success",
+      "poolBalanceAfterWei": "400000000000000"
+    },
+    "poolB_forgedRevert": {
+      "reverted": true,
+      "errorName": "DualVerifierLab_InvalidSecondVerifierSignature",
+      "errorSelector": "0x649997c3",
+      "message": "The contract function \"withdrawWithDualProof\" reverted."
+    },
+    "poolB_validDualSignedTx": {
+      "hash": "0x0d888e6ad2fa16ce094ae1329dd06e3e260438dc12dbfaf291417ce06627248c",
+      "blockNumber": 151881291,
+      "gasUsed": 64733,
+      "status": "success",
+      "poolBalanceAfterWei": "400000000000000"
+    }
+  }
+}

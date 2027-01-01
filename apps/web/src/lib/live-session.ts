@@ -390,6 +390,9 @@ export class BrowserLiveSession {
           circuitArtifacts: this.artifacts,
           prover: this.prover,
           relayerDetails: this.cachedRelayerDetails,
+          onRelayerRateLimitRetry: (retryAfterSec) => {
+            this.onStatus?.(`Relayer busy (HTTP 429) — retrying automatically in ${retryAfterSec}s…`);
+          },
         });
         if (!this.cachedRelayerDetails && w.getRelayerDetails()) {
           this.cachedRelayerDetails = w.getRelayerDetails();
@@ -943,7 +946,7 @@ export async function runAliceToBobPrivatePaymentFlow(opts: {
         })
       : null;
 
-    // W6 privacy hygiene: NEVER query public RPC for freshPayoutAccount nonce or balance during a shielded spend!
+    // Privacy hygiene: NEVER query public RPC for freshPayoutAccount nonce or balance during a shielded spend!
     // `freshPayoutAccount` is freshly generated in memory (nonce 0); withdrawal confirmation comes strictly
     // from the mined transaction receipt verified by the SDK inside `bobSession.withdraw()`.
     const withdrawWei = parseEther('0.0026');

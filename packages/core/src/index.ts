@@ -191,9 +191,12 @@ export {
   DEFAULT_MAX_RELAY_FEE_BPS,
   MAX_CONFIGURABLE_RELAY_FEE_BPS,
   assertRelayQuoteAcceptable,
+  clearRelayerDetailsCache,
+  fetchRelayerDetailsWithRetry,
 } from './wallet.ts';
 export type {
   CreateTwofoldWalletOptions,
+  FetchRelayerDetailsOptions,
   RelayFeeCapOptions,
   RelayerQuoteLike,
   WalletBalanceSummary,
@@ -264,6 +267,7 @@ export type {
 export {
   EIP1967_IMPLEMENTATION_SLOT,
   ZERO_IMPL_ADDRESS,
+  VERIFIED_OXIDE_POOL_VAULT_IMPLEMENTATIONS,
   OXBOW_PQAI_DEC31_ADVISORY,
   OXBOW_BSC_MAINNET_PROXIES,
   ETHBEAT_COMPARISON_ROWS,
@@ -275,9 +279,31 @@ export {
 export type {
   OxbowPqaiAdvisory,
   PqaiOperationalPosture,
+  PqaiWatchState,
   MainnetProxyBaseline,
   ProxyWatchEntry,
+  ProxyWatchEntryStatus,
   PqaiWatchReport,
   StorageSlotReader,
+  CheckMainnetPqaiOptions,
   EthbeatComparisonRow,
 } from './pqai-watch.ts';
+
+export {
+  DUAL_VERIFIER_LAB_DISCLAIMER,
+  DUAL_VERIFIER_LAB_ERROR_SELECTOR,
+  CHAIN97_DUAL_VERIFIER_LAB,
+  DUAL_VERIFIER_LAB_ABI,
+  SecondVerifierRefusalError,
+  verifyRemoteAttestation,
+  assertSecondVerifierEndpointAllowed,
+  prepareWitnessForSecondVerifier,
+  simulateForgeProofLabOffline,
+  runLiveChain97ForgeProofLab,
+} from './second-verifier.ts';
+export type {
+  SecondVerifierRefusalReason,
+  SecondVerifierAttestation,
+  VerifiedSecondVerifierEnvelope,
+  ForgeProofLabOutcome,
+} from './second-verifier.ts';

@@ -261,7 +261,7 @@ Upstream `mock-asp` already serves root, leaves, public key, `labels/<n>/status`
 
 ### 10.2 Twofold relayer
 
-Twofold uses the upstream relayer configuration for chain 97 (native BNB, `quoter: "Native"`, `quote_expiration_ms: 120000`), signer key via `SIGNER_PRIVATE_KEY_EVM_97`, with `TRUST_PROXY=1` IP logging hygiene for the front proxy hop. Per-exit-IP rate limiting is an edge/reverse-proxy deployment control (not enforced inside ASP/relayer application code yet). CORS is configured but does not apply to mixFetch requests.
+Twofold runs the Privacy Pools v2 relayer for chain 97 (native BNB, `quoter: "Native"`, `quote_expiration_ms: 120000`, signer key via `SIGNER_PRIVATE_KEY_EVM_97`) patched for Consensys Diligence Audit `#011`: Express `trust proxy` configured via `TRUST_PROXY=1` (exact 1-hop Cloudflare Tunnel count so callers bucket per client IP without allowing `X-Forwarded-For` spoofing), and `ChainScopedThrottlerGuard` isolating three named in-app NestJS throttler profiles per client IP and `:chainType/:chainId` (`details` & `/ping`: `60 req/60s` matching 0xbow prod, `quote`: `20 req/60s`, `relay`: `5 req/60s`). CORS is configured for browser HTTPS clients (`twofold.sidecoo.com`) and does not apply to CLI mixFetch requests.
 
 ### 10.3 Hosting
 

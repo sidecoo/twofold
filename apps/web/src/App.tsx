@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { HeaderBar, type OperatingMode, type PrimarySection } from './components/HeaderBar.tsx';
 import { PrivacyPoolsPanel } from './components/PrivacyPoolsPanel.tsx';
 import { ReceiptAuditorPanel } from './components/ReceiptAuditorPanel.tsx';
@@ -38,6 +38,15 @@ function initialPaymentLinkFromLocation(): string | null {
   return null;
 }
 
+type ProofsTabId = 'proofs-k-eff' | 'oxide-ethbeat' | 'egress-visibility' | 'evidence';
+
+const PROOFS_TABS: ReadonlyArray<{ id: ProofsTabId; label: string }> = [
+  { id: 'proofs-k-eff', label: 'Mainnet Proofs & k_eff' },
+  { id: 'oxide-ethbeat', label: 'Oxide Watch & ETHBEAT' },
+  { id: 'egress-visibility', label: 'Leak Self-Test & Visibility' },
+  { id: 'evidence', label: 'Evidence Ledger' },
+];
+
 export interface AppProps {
   sessionFactory?: LiveSessionFactory;
 }
@@ -45,6 +54,7 @@ export interface AppProps {
 export function App({ sessionFactory }: AppProps = {}) {
   const [mode, setMode] = useState<OperatingMode>('bsc-testnet-live');
   const [section, setSection] = useState<PrimarySection>(initialSectionFromLocation);
+  const [proofsTab, setProofsTab] = useState<ProofsTabId>('proofs-k-eff');
   const [initialPaymentLink] = useState<string | null>(initialPaymentLinkFromLocation);
   const [activeRole, setActiveRole] = useState<ContextRole>('deposit');
   const [guardViolations, setGuardViolations] = useState<GuardViolation[]>([]);
@@ -52,6 +62,23 @@ export function App({ sessionFactory }: AppProps = {}) {
   const [exportedReceipt, setExportedReceipt] = useState<PaymentReceiptV1 | null>(null);
   const [probeResults, setProbeResults] = useState<PlantedProbeResult[] | null>(null);
   const guardArmedRef = useRef(false);
+
+  const handleProofsTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const idx = PROOFS_TABS.findIndex((t) => t.id === proofsTab);
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % PROOFS_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + PROOFS_TABS.length) % PROOFS_TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = PROOFS_TABS.length - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const next = PROOFS_TABS[nextIdx]!;
+      setProofsTab(next.id);
+      const el = document.getElementById(`proofs-tab-${next.id}`);
+      el?.focus();
+      el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  };
 
   useEffect(() => {
     const guard = armBrowserLeakGuard(
@@ -179,7 +206,10 @@ export function App({ sessionFactory }: AppProps = {}) {
             onSwitchContext={handleSwitchContext}
             onExportReceipt={handleExportReceipt}
             onOpenVerify={() => setSection('verify')}
-            onOpenAuditEvidence={() => setSection('audit-evidence')}
+            onOpenAuditEvidence={() => {
+              setProofsTab('oxide-ethbeat');
+              setSection('audit-evidence');
+            }}
             onSelectMode={setMode}
             onLiveRequestsChange={setLiveRequests}
             sessionFactory={sessionFactory}
@@ -195,48 +225,104 @@ export function App({ sessionFactory }: AppProps = {}) {
         )}
 
         {section === 'audit-evidence' && (
-          <>
-            <MainnetWatchPanel />
-            <section className="panel" aria-labelledby="egress-probe-heading">
-              <div className="panel-header">
-                <div>
-                  <h2 id="egress-probe-heading" className="panel-title">
-                    Zero-Leak Mirror &amp; Egress Policy Self-Test
-                  </h2>
-                  <p className="panel-subtitle">
-                    Runs Twofold&apos;s live <code>EgressPolicy</code> against 5 user-specific RPC leak vectors (including <code>PoolVault.commitments(c)</code>, <code>Keystore.nullifyingKeys</code>, and SDK 1.1.0 <code>ppWETH.allowance</code>) locally in your browser.
-                  </p>
-                </div>
+          <div className="tabs" data-testid="mainnet-proofs-tabs">
+            <div
+              className="tablist"
+              role="tablist"
+              aria-label="Mainnet and Proofs sections"
+              onKeyDown={handleProofsTabKeyDown}
+            >
+              {PROOFS_TABS.map((t) => (
                 <button
+                  key={t.id}
+                  id={`proofs-tab-${t.id}`}
                   type="button"
-                  className="btn btn--deposit"
-                  onClick={() => setProbeResults(runLiveEgressPolicyProbes('spend'))}
+                  role="tab"
+                  aria-selected={proofsTab === t.id}
+                  tabIndex={proofsTab === t.id ? 0 : -1}
+                  className="tab-btn"
+                  onClick={(e) => {
+                    setProofsTab(t.id);
+                    e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+                  }}
                 >
-                  Fire 5 Planted Targeted Leaks
+                  {t.label}
                 </button>
-              </div>
-              {probeResults && (
-                <ul className="receipt-steps">
-                  {probeResults.map((r) => (
-                    <li
-                      key={r.id}
-                      className={`receipt-step ${r.refused ? 'receipt-step--ok' : 'receipt-step--fail'}`}
+              ))}
+            </div>
+
+            <div
+              role="tabpanel"
+              aria-labelledby="proofs-tab-proofs-k-eff"
+              hidden={proofsTab !== 'proofs-k-eff'}
+            >
+              <MainnetWatchPanel view="proofs-k-eff" />
+            </div>
+
+            <div
+              role="tabpanel"
+              aria-labelledby="proofs-tab-oxide-ethbeat"
+              hidden={proofsTab !== 'oxide-ethbeat'}
+            >
+              <MainnetWatchPanel view="oxide-ethbeat" />
+            </div>
+
+            <div
+              role="tabpanel"
+              aria-labelledby="proofs-tab-egress-visibility"
+              hidden={proofsTab !== 'egress-visibility'}
+            >
+              <div className="tabpanel-inner">
+                <section className="panel" aria-labelledby="egress-probe-heading">
+                  <div className="panel-header">
+                    <div>
+                      <h2 id="egress-probe-heading" className="panel-title">
+                        Zero-Leak Mirror &amp; Egress Policy Self-Test
+                      </h2>
+                      <p className="panel-subtitle">
+                        Runs Twofold&apos;s live <code>EgressPolicy</code> against 5 user-specific RPC leak vectors (including <code>PoolVault.commitments(c)</code>, <code>Keystore.nullifyingKeys</code>, and SDK 1.1.0 <code>ppWETH.allowance</code>) locally in your browser.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--deposit"
+                      onClick={() => setProbeResults(runLiveEgressPolicyProbes('spend'))}
                     >
-                      <div>
-                        <strong>{r.label}</strong>{' '}
-                        <span className="mono field-hint">({r.method} · {r.selectorOrParam})</span>
-                        <div className="field-hint">{r.message}</div>
-                      </div>
-                      <span className={`badge ${r.refused ? 'badge--deposit' : 'badge--danger'}`}>
-                        {r.refused ? 'REFUSED (EgressRefused)' : 'LEAKED'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            <VisibilityEvidencePanel />
-          </>
+                      Fire 5 Planted Targeted Leaks
+                    </button>
+                  </div>
+                  {probeResults && (
+                    <ul className="receipt-steps">
+                      {probeResults.map((r) => (
+                        <li
+                          key={r.id}
+                          className={`receipt-step ${r.refused ? 'receipt-step--ok' : 'receipt-step--fail'}`}
+                        >
+                          <div>
+                            <strong>{r.label}</strong>{' '}
+                            <span className="mono field-hint">({r.method} · {r.selectorOrParam})</span>
+                            <div className="field-hint">{r.message}</div>
+                          </div>
+                          <span className={`badge ${r.refused ? 'badge--deposit' : 'badge--danger'}`}>
+                            {r.refused ? 'REFUSED (EgressRefused)' : 'LEAKED'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                <VisibilityEvidencePanel view="visibility" />
+              </div>
+            </div>
+
+            <div
+              role="tabpanel"
+              aria-labelledby="proofs-tab-evidence"
+              hidden={proofsTab !== 'evidence'}
+            >
+              <VisibilityEvidencePanel view="evidence" />
+            </div>
+          </div>
         )}
       </main>
 

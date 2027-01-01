@@ -61,6 +61,7 @@ services:
       PORT: "8701"
       CONFIG_PATH: /config/relayer.config.json
       RELAYER_ALERTS_DISABLED: "true"
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       NODE_OPTIONS: --max-old-space-size=320
     # The upstream relayer reads its signer only from SIGNER_PRIVATE_KEY_EVM_97; export it from the secret file.
     entrypoint: ["sh", "-c", "SIGNER_PRIVATE_KEY_EVM_97=$(cat /run/secrets/relayer_key) exec node dist/main.js"]
