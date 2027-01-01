@@ -6,6 +6,7 @@ import {
   ETHBEAT_COMPARISON_ROWS,
   MAX_RELAY_BATCH,
   OXBOW_BSC_MAINNET_PROXIES,
+  OXBOW_PQAI_DEC31_ADVISORY,
   PAYOUT_ROUTING_LENGTH,
   PR10_ERROR_SELECTORS,
   PR10_ERROR_SIGNATURES,
@@ -19,6 +20,7 @@ import {
   decodePayoutData,
   encodeBoundPayoutData,
   encodePlainPayoutData,
+  evaluatePqaiOperationalPosture,
   evaluateSpendPrivacyAdvisory,
   getBaselinePqaiWatchReport,
   hexByteLength,
@@ -311,5 +313,44 @@ describe('0xbow BSC Mainnet PQAI Proxy Watcher & ETHBEAT Comparison', () => {
     expect(parseEip1967Implementation(`0x${'0'.repeat(24)}5f89cd5c3610c2ad870b1b33126d209fecdb69c7`)).toBe(
       '0x5f89cd5c3610c2ad870b1b33126d209fecdb69c7',
     );
+  });
+
+  it('models 0xbow Dec 31, 2026 PQAI / Oxide TEE posture accurately before and after PoolVault upgrade', async () => {
+    expect(OXBOW_PQAI_DEC31_ADVISORY.officialBlogUrl).toBe(
+      'https://0xbow.io/blog/pqai-update-privacy-pools-v1-deposits-frozen-v2-migration-live',
+    );
+    expect(OXBOW_PQAI_DEC31_ADVISORY.officialAppUrl).toBe('https://privacypools.com');
+    expect(OXBOW_PQAI_DEC31_ADVISORY.officialV1MigrationUrl).toBe('https://v1.privacypools.com');
+    expect(OXBOW_PQAI_DEC31_ADVISORY.v1Status).toBe('DEPOSITS_FROZEN_IMMUTABLE');
+    expect(OXBOW_PQAI_DEC31_ADVISORY.v1FrozenDate).toBe('2026-12-31');
+    expect(OXBOW_PQAI_DEC31_ADVISORY.v2EntrypointBscMainnet).toBe(
+      '0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3',
+    );
+    expect(OXBOW_PQAI_DEC31_ADVISORY.secondVerifierName).toContain('Oxide');
+    expect(OXBOW_PQAI_DEC31_ADVISORY.forgedProofRiskScope.fundsAtRiskPreOxide).toBe(true);
+    expect(OXBOW_PQAI_DEC31_ADVISORY.forgedProofRiskScope.pastPrivacyHistoryExposed).toBe(false);
+
+    const preOxide = evaluatePqaiOperationalPosture(getBaselinePqaiWatchReport());
+    expect(preOxide.oxideLive).toBe(false);
+    expect(preOxide.riskLevel).toBe('elevated-pre-oxide');
+    expect(preOxide.fundsAtRiskPreOxide).toBe(true);
+    expect(preOxide.historyPrivacyUnaffected).toBe(true);
+    expect(preOxide.recommendedVaultPosture).toContain('short-lived');
+
+    const upgradedReport = await checkMainnetPqaiProxies({
+      async getStorageAt({ address }) {
+        const match = OXBOW_BSC_MAINNET_PROXIES.find((p) => p.address.toLowerCase() === address.toLowerCase())!;
+        const impl =
+          match.name === 'PoolVault'
+            ? ('0x2222222222222222222222222222222222222222' as Address)
+            : match.baselineImplementation;
+        return `0x${impl.slice(2).padStart(64, '0')}` as Hex;
+      },
+    });
+    const postOxide = evaluatePqaiOperationalPosture(upgradedReport);
+    expect(postOxide.oxideLive).toBe(true);
+    expect(postOxide.riskLevel).toBe('hardened-dual-verifier');
+    expect(postOxide.fundsAtRiskPreOxide).toBe(false);
+    expect(postOxide.historyPrivacyUnaffected).toBe(true);
   });
 });

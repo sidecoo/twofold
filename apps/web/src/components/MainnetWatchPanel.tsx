@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
+import type { Address, Hex } from 'viem';
 import {
   BSC_MAINNET_READONLY_PROFILE,
   ETHBEAT_COMPARISON_ROWS,
+  OXBOW_PQAI_DEC31_ADVISORY,
+  checkMainnetPqaiProxies,
   computeAnonymityReportFromSnapshot,
+  evaluatePqaiOperationalPosture,
   evaluateSpendPrivacyAdvisory,
   getBaselinePqaiWatchReport,
   type AnonymityMonitorReport,
+  type PqaiWatchReport,
   type RawPublicEventSnapshot,
 } from '../lib/core-bridge.ts';
 import { MAINNET_ANONYMITY_SNAPSHOT, MAINNET_AUDIT, MAINNET_LIVE_PROOF, MAINNET_YIELD_STEALTH_PROOF } from '../data/captures.ts';
@@ -45,10 +50,45 @@ const INITIAL_SNAPSHOT: DisplaySnapshot = {
 };
 
 export function MainnetWatchPanel() {
-  const pqaiReport = useMemo(() => getBaselinePqaiWatchReport(), []);
+  const [pqaiReport, setPqaiReport] = useState<PqaiWatchReport>(() => getBaselinePqaiWatchReport());
+  const [pqaiLiveRefreshed, setPqaiLiveRefreshed] = useState(false);
+  const [pqaiBusy, setPqaiBusy] = useState(false);
+  const [pqaiError, setPqaiError] = useState<string | null>(null);
+  const pqaiPosture = useMemo(() => evaluatePqaiOperationalPosture(pqaiReport), [pqaiReport]);
   const [snapshot, setSnapshot] = useState<DisplaySnapshot>(INITIAL_SNAPSHOT);
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+
+  const handleCheckLivePqaiProxies = async () => {
+    setPqaiBusy(true);
+    setPqaiError(null);
+    try {
+      const liveReport = await checkMainnetPqaiProxies({
+        async getStorageAt({ address, slot }: { address: Address; slot: Hex }): Promise<Hex | undefined> {
+          const res = await fetch(BSC_MAINNET_READONLY_PROFILE.rpcUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              method: 'eth_getStorageAt',
+              params: [address, slot, 'latest'],
+            }),
+          });
+          if (!res.ok) throw new Error(`BSC Mainnet RPC HTTP ${res.status}`);
+          const json = (await res.json()) as { result?: Hex; error?: { message?: string } };
+          if (json.error) throw new Error(json.error.message ?? 'RPC eth_getStorageAt error');
+          return json.result;
+        },
+      });
+      setPqaiReport(liveReport);
+      setPqaiLiveRefreshed(true);
+    } catch (err) {
+      setPqaiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPqaiBusy(false);
+    }
+  };
 
   // Interactive Pre-Spend k_eff Advisory Calculator (zero network calls)
   const [selectedSymbol, setSelectedSymbol] = useState<'BNB' | 'ppUSDT'>('BNB');
@@ -494,43 +534,96 @@ export function MainnetWatchPanel() {
         </div>
       </section>
 
-      {/* Card 3: 0xbow 6 BSC Mainnet Contracts PQAI Second-Verifier Proxy Watcher */}
+      {/* Card 3: 0xbow 6 BSC Mainnet Contracts PQAI / Oxide Second-Verifier Proxy Watcher */}
       <section className="panel" aria-labelledby="pqai-watch-heading">
         <div className="panel-header">
           <div>
             <h2 id="pqai-watch-heading" className="panel-title">
-              0xbow BSC Mainnet PQAI Second-Verifier Proxy Watch (6 Official Contracts)
+              0xbow BSC Mainnet PQAI / Oxide TEE Co-Verifier Proxy Watch (6 Official Contracts)
             </h2>
             <p className="panel-subtitle">
-              Monitors all 6 official 0xbow BSC Mainnet (chain 56) EIP-1967 implementation slots (<code>0x3608…2bbc</code>,{' '}
-              <strong>0 targeted user RPC calls</strong>) to detect when 0xbow&apos;s 2026-12-18 BN254 PQAI second-verifier upgrade lands on BNB Smart Chain.
+              Following <strong>@0xbowio&apos;s Dec 31, 2026 PQAI Update</strong> (immutable v1 deposits frozen; upgradeable v2 auditing <strong>{OXBOW_PQAI_DEC31_ADVISORY.secondVerifierName}</strong>), this watcher monitors all 6 official BSC Mainnet (chain 56) EIP-1967 implementation slots (<code>0x3608…2bbc</code>, <strong>0 targeted user RPC calls</strong>) to detect Oxide co-verifier activation on <code>PoolVault</code>.
             </p>
           </div>
-          <span className={`badge ${pqaiReport.pqaiSecondVerifierLive ? 'badge--deposit' : 'badge--spend'}`}>
-            {pqaiReport.pqaiSecondVerifierLive ? 'PQAI UPGRADE DETECTED' : 'Watching · BN254 Baseline Active'}
-          </span>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn--deposit"
+              disabled={pqaiBusy}
+              onClick={() => void handleCheckLivePqaiProxies()}
+            >
+              {pqaiBusy ? 'Checking 6 EIP-1967 Slots…' : 'Check Live Mainnet EIP-1967 Slots (0 Targeted RPC)'}
+            </button>
+            <span className={`badge ${pqaiPosture.oxideLive ? 'badge--deposit' : 'badge--spend'}`}>
+              {pqaiPosture.statusBadge}
+            </span>
+          </div>
         </div>
 
-        <div tabIndex={0} role="region" aria-label="0xbow BSC mainnet proxy watcher table" className="table-wrapper">
-          <table className="data-table">
+        <div className={`callout ${pqaiPosture.oxideLive ? 'callout--deposit' : 'callout--spend'} mb-sm`} role="status">
+          <strong>{pqaiPosture.oxideLive ? 'Upgrade Detected:' : 'Pre-Oxide Operational Guidance:'}</strong>{' '}
+          {pqaiPosture.recommendedVaultPosture}{' '}
+          <strong>Past deposit/withdrawal privacy history is NOT affected</strong> by BN254 soundness risk.{' '}
+          <a
+            href={OXBOW_PQAI_DEC31_ADVISORY.officialBlogUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Official @0xbowio Dec 31 Notice ↗
+          </a>{' '}
+          ·{' '}
+          <a
+            href={OXBOW_PQAI_DEC31_ADVISORY.officialAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            privacypools.com ↗
+          </a>{' '}
+          ·{' '}
+          <a
+            href={OXBOW_PQAI_DEC31_ADVISORY.officialV1MigrationUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            v1.privacypools.com (v1 Exit Only) ↗
+          </a>
+        </div>
+
+        {pqaiError && (
+          <div className="callout callout--danger mb-sm" role="alert">
+            Could not query live BSC Mainnet EIP-1967 slots: {pqaiError} (showing verified baseline).
+          </div>
+        )}
+
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="pqai-watch-caption"
+          className="table-wrapper"
+        >
+          <table className="data-table data-table--stackable">
+            <caption id="pqai-watch-caption">
+              6 official 0xbow BSC Mainnet contracts ({pqaiLiveRefreshed ? 'live RPC check' : 'recorded baseline'} · checked{' '}
+              <span className="mono">{pqaiReport.checkedAt}</span> · targeted user RPC calls: 0)
+            </caption>
             <thead>
               <tr>
                 <th>Contract</th>
                 <th>Mainnet Proxy / Address (Chain 56)</th>
                 <th>EIP-1967 Implementation Slot</th>
                 <th>Status</th>
-                <th>PQAI / Upgrade Relevance</th>
+                <th>PQAI / Oxide Relevance</th>
               </tr>
             </thead>
             <tbody>
               {pqaiReport.entries.map((entry) => (
                 <tr key={entry.name}>
                   <th>{entry.name}</th>
-                  <td className="mono">{entry.address}</td>
-                  <td className="mono">
+                  <td data-label="Mainnet Address" className="mono">{entry.address}</td>
+                  <td data-label="EIP-1967 Impl" className="mono">
                     {entry.upgradeable ? entry.currentImplementation : 'Non-Proxy (Immutable)'}
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <span
                       className={`badge ${
                         entry.status === 'UPGRADE_DETECTED'
@@ -543,7 +636,7 @@ export function MainnetWatchPanel() {
                       {entry.status}
                     </span>
                   </td>
-                  <td>{entry.pqaiImpact}</td>
+                  <td data-label="PQAI / Oxide Relevance">{entry.pqaiImpact}</td>
                 </tr>
               ))}
             </tbody>

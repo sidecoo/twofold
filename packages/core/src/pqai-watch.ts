@@ -1,9 +1,10 @@
-// 0xbow BSC Mainnet (Chain 56) PQAI Second-Verifier Proxy Watcher & ETHBEAT 12/23 Comparison.
+// 0xbow BSC Mainnet (Chain 56) PQAI / Oxide Second-Verifier Proxy Watcher & ETHBEAT Comparison.
 //
-// In response to the Ethereum Foundation's 2026-12-06 warning on BN254 classical/quantum security
-// and 0xbow's 2026-12-18 PQAI update ("adding a second verifier so forged BN254 proofs alone cannot
-// move funds"), this watcher monitors all 6 official 0xbow BSC Mainnet contracts via their public
-// EIP-1967 implementation storage slot (0x360894a1…382bbc) with ZERO user-specific RPC queries.
+// Following the Ethereum Foundation's 2026-12-06 BN254 advisory and 0xbow's official 2026-12-31
+// PQAI Update ("Privacy Pools v1 deposits frozen; v2 migration live; Oxide TEE second verifier
+// by Aztec Labs auditing for upgradeable v2"), this module models the official security posture
+// and monitors all 6 official 0xbow BSC Mainnet contracts via their public EIP-1967 implementation
+// storage slot (0x360894a1…382bbc) with ZERO user-specific RPC queries.
 import type { Address, Hex } from 'viem';
 
 /** Canonical EIP-1967 implementation slot: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
@@ -11,6 +12,96 @@ export const EIP1967_IMPLEMENTATION_SLOT: Hex =
   '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
 
 export const ZERO_IMPL_ADDRESS: Address = '0x0000000000000000000000000000000000000000';
+
+export interface OxbowPqaiAdvisory {
+  readonly publishedAt: string;
+  readonly officialBlogUrl: string;
+  readonly officialAppUrl: string;
+  readonly officialV1MigrationUrl: string;
+  readonly v1Status: 'DEPOSITS_FROZEN_IMMUTABLE';
+  readonly v1FrozenDate: string;
+  readonly v1Summary: string;
+  readonly v2Status: 'UPGRADEABLE_OXIDE_AUDIT_PENDING';
+  readonly v2EntrypointBscMainnet: Address;
+  readonly v2PoolVaultBscMainnet: Address;
+  readonly secondVerifierName: string;
+  readonly secondVerifierMechanism: string;
+  readonly forgedProofRiskScope: {
+    readonly fundsAtRiskPreOxide: true;
+    readonly pastPrivacyHistoryExposed: false;
+  };
+  readonly operationalGuidance: readonly string[];
+}
+
+/**
+ * Structured representation of 0xbow's official 2026-12-31 PQAI & BN254 security update.
+ */
+export const OXBOW_PQAI_DEC31_ADVISORY: OxbowPqaiAdvisory = {
+  publishedAt: '2026-12-31T16:13:00Z',
+  officialBlogUrl:
+    'https://0xbow.io/blog/pqai-update-privacy-pools-v1-deposits-frozen-v2-migration-live',
+  officialAppUrl: 'https://privacypools.com',
+  officialV1MigrationUrl: 'https://v1.privacypools.com',
+  v1Status: 'DEPOSITS_FROZEN_IMMUTABLE',
+  v1FrozenDate: '2026-12-31',
+  v1Summary:
+    'Privacy Pools v1 contracts are immutable and cannot add a second verifier. New v1 deposits were turned OFF on 2026-12-31; withdrawals and Ragequit exits remain open for migration to v2 or full exit.',
+  v2Status: 'UPGRADEABLE_OXIDE_AUDIT_PENDING',
+  v2EntrypointBscMainnet: '0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3',
+  v2PoolVaultBscMainnet: '0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed',
+  secondVerifierName: 'Oxide (by Aztec Labs)',
+  secondVerifierMechanism:
+    'Independent TEE co-verifier alongside BN254 Groth16: encrypted transaction details are verified inside a Trusted Execution Environment before funds move, so a forged BN254 proof alone cannot drain pool funds.',
+  forgedProofRiskScope: {
+    fundsAtRiskPreOxide: true,
+    pastPrivacyHistoryExposed: false,
+  },
+  operationalGuidance: [
+    'Until Oxide completes audit and activates on BSC Mainnet, the same single-curve BN254 soundness risk applies to funds parked in v2 — minimize idle parked balances and prefer short-lived shield → swap/payout flows over long-term vault parking.',
+    'Past deposit and withdrawal privacy history is NOT exposed by BN254 proof-forgery risk; forged proofs threaten parked funds, not historical unlinkability.',
+    'For v1 migration or exits, verify official domains only (privacypools.com and v1.privacypools.com) and use non-custodial relayed withdrawal or owner-signed Ragequit exit in Twofold Flow 4.',
+  ],
+} as const;
+
+export interface PqaiOperationalPosture {
+  readonly oxideLive: boolean;
+  readonly riskLevel: 'elevated-pre-oxide' | 'hardened-dual-verifier';
+  readonly statusBadge: string;
+  readonly headline: string;
+  readonly recommendedVaultPosture: string;
+  readonly historyPrivacyUnaffected: true;
+  readonly fundsAtRiskPreOxide: boolean;
+}
+
+/**
+ * Evaluates current operational guidance from a BSC Mainnet EIP-1967 proxy watch report.
+ */
+export function evaluatePqaiOperationalPosture(report: PqaiWatchReport): PqaiOperationalPosture {
+  if (report.pqaiSecondVerifierLive) {
+    return {
+      oxideLive: true,
+      riskLevel: 'hardened-dual-verifier',
+      statusBadge: 'OXIDE / PROXY UPGRADE DETECTED',
+      headline:
+        'PoolVault EIP-1967 implementation upgraded on BSC Mainnet — verify Oxide TEE co-verifier activation on BscScan/0xbow before raising balances.',
+      recommendedVaultPosture:
+        'Confirm upgraded PoolVault implementation hash against 0xbow audit release notes; dual-verifier BN254 + Oxide TEE defense prevents single-curve proof forgery.',
+      historyPrivacyUnaffected: true,
+      fundsAtRiskPreOxide: false,
+    };
+  }
+  return {
+    oxideLive: false,
+    riskLevel: 'elevated-pre-oxide',
+    statusBadge: 'BN254 SINGLE-CURVE ACTIVE · OXIDE AUDIT PENDING',
+    headline:
+      'v2 uses BN254 Groth16 today and is upgradeable for Oxide (Aztec Labs TEE). Until Oxide activates post-audit, minimize idle parked balances.',
+    recommendedVaultPosture:
+      'Use short-lived shield → transfer / swap / payout flows rather than long-term vault parking until Oxide activates on BSC Mainnet PoolVault (0x0Eb4…97ed).',
+    historyPrivacyUnaffected: true,
+    fundsAtRiskPreOxide: true,
+  };
+}
 
 export interface MainnetProxyBaseline {
   readonly name: string;
@@ -21,7 +112,7 @@ export interface MainnetProxyBaseline {
 }
 
 /**
- * Verified 2026-12-23 baseline of all 6 official 0xbow BSC Mainnet (chain 56) contracts
+ * Verified baseline of all 6 official 0xbow BSC Mainnet (chain 56) contracts
  * read directly from BSC Mainnet `eth_getStorageAt(address, EIP1967_IMPLEMENTATION_SLOT)`.
  */
 export const OXBOW_BSC_MAINNET_PROXIES: readonly MainnetProxyBaseline[] = [
@@ -30,14 +121,16 @@ export const OXBOW_BSC_MAINNET_PROXIES: readonly MainnetProxyBaseline[] = [
     address: '0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed',
     upgradeable: true,
     baselineImplementation: '0x5f89cd5c3610c2ad870b1b33126d209fecdb69c7',
-    pqaiImpact: 'Primary target for 0xbow PQAI second-verifier / modular verifier upgrade (BN254 defense).',
+    pqaiImpact:
+      'Primary upgradeable target for 0xbow Oxide (Aztec Labs TEE) co-verifier alongside BN254 Groth16.',
   },
   {
     name: 'Entrypoint',
     address: '0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3',
     upgradeable: true,
     baselineImplementation: '0xce641ed02c54b074be5d04ce345d1cedeaaf39ed',
-    pqaiImpact: 'Deposit gate & asset configuration; upgradeable proxy (monitored for timelock/verifier changes).',
+    pqaiImpact:
+      'Upgradeable v2 deposit gate & asset configuration (contrasts with immutable frozen v1); monitored for Oxide/verifier rollout.',
   },
   {
     name: 'ASPRegistry',
@@ -213,9 +306,9 @@ export const ETHBEAT_COMPARISON_ROWS: readonly EthbeatComparisonRow[] = [
   },
   {
     dimension: 'BN254 / PQAI Second-Verifier & Proxy Upgradeability',
-    ethbeatFinding: 'EF 12/06 BN254 warning + upgradeable proxies without on-chain timelock.',
-    defaultPrivacyPoolsV2: '0xbow 12/18 announced modular second-verifier rollout (not yet upgraded on BSC PoolVault).',
-    twofoldMitigation: 'Live EIP-1967 implementation watcher across all 6 BSC mainnet contracts (0 targeted RPC reads) alerting immediately on any proxy upgrade.',
+    ethbeatFinding: 'EF 12/06 BN254 advisory + 12/31 v1 deposit freeze; upgradeable proxies without on-chain timelock.',
+    defaultPrivacyPoolsV2: 'Immutable v1 deposits frozen 2026-12-31; upgradeable v2 auditing Oxide (Aztec Labs TEE) second verifier (single-curve BN254 active until Oxide deploys).',
+    twofoldMitigation: 'Targets upgradeable v2, surfaces pre-Oxide balance guidance & non-custodial exits, and monitors EIP-1967 slots across all 6 BSC mainnet contracts (0 targeted RPC reads).',
     status: 'MONITORED',
   },
 ] as const;

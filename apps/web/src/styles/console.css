@@ -898,6 +898,125 @@ pre,
   background: var(--danger-soft);
 }
 
+.callout--mainnet {
+  border-color: var(--ctx-mainnet-border);
+  background: var(--ctx-mainnet-soft);
+}
+
+/* BN254 / PQAI Security Posture & Oxide Readiness (modern-web-guidance `card` compliant) */
+.pqai-posture-panel {
+  border-color: var(--ctx-mainnet-border);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.05), var(--bg-panel) 50%);
+}
+
+.pqai-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.pqai-card {
+  container-type: inline-size;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pqai-card--mainnet {
+  border-top: 3px solid var(--ctx-mainnet);
+}
+
+.pqai-card--deposit {
+  border-top: 3px solid var(--ctx-deposit);
+}
+
+.pqai-card--spend {
+  border-top: 3px solid var(--ctx-spend);
+}
+
+.pqai-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.pqai-card-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--fg-primary);
+}
+
+.pqai-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.pqai-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding-top: 0.25rem;
+}
+
+.pqai-copy {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--fg-secondary);
+  line-height: 1.5;
+}
+
+.pqai-copy strong {
+  color: var(--fg-primary);
+}
+
+.pqai-list {
+  margin: 0.45rem 0 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pqai-list strong {
+  color: var(--fg-primary);
+}
+
+a.btn,
+a.badge {
+  text-decoration: none;
+}
+
+.pqai-posture-panel a:not(.btn):not(.badge) {
+  color: var(--ctx-mainnet-ink);
+  text-underline-offset: 2px;
+}
+
+.pqai-posture-panel a:not(.btn):not(.badge):hover {
+  color: var(--fg-primary);
+}
+
+@container (width < 320px) {
+  .pqai-card .kv-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+}
+
 .code-block {
   margin: 0;
   padding: 0.85rem 1rem;
@@ -1294,7 +1413,8 @@ pre,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .grid-3,
-  .grid-2 {
+  .grid-2,
+  .pqai-card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

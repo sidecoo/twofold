@@ -503,4 +503,86 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it('Dec 31 @0xbowio PQAI / Oxide readiness: renders v1-frozen vs v2-upgradeable panel, Oxide TEE dual-verifier defense, pre-Oxide balance guidance, anti-phishing links, and live EIP-1967 watch', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { id?: number; method?: string; params?: [string, string, string] };
+        if (body.method === 'eth_getStorageAt') {
+          const addr = (body.params?.[0] ?? '').toLowerCase();
+          const slotMap: Record<string, string> = {
+            '0x0eb42804bf897662af851370eaeadcdbec1b97ed': '0x0000000000000000000000005f89cd5c3610c2ad870b1b33126d209fecdb69c7',
+            '0xca1e072236d231130059eea6bfceb7f4e9a1f0c3': '0x000000000000000000000000ce641ed02c54b074be5d04ce345d1cedeaaf39ed',
+            '0x259c0bea1d783c202509bd3b2688d23b8aef58b0': '0x000000000000000000000000046991310b099e86af239d3a4f3ab3e196f24ec7',
+            '0x6e463391c79b7e1a88ef26e0b023f9a6c9938a71': '0x0000000000000000000000007b915008ffa267271e9e328430fe328ea02c5f04',
+            '0x01a8fa4dbb60187ad8d3c3d08e7fb8c14198a461': '0x0000000000000000000000000000000000000000000000000000000000000000',
+            '0xd0395c08dd8ea7671a7a65bdca8e473e8e8260a8': '0x0000000000000000000000000000000000000000000000000000000000000000',
+          };
+          return new Response(
+            JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: slotMap[addr] ?? '0x0' }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+      }
+      return new Response(JSON.stringify({ status: 'ok', leaves: [], batch: { intervalSeconds: 120 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const container = mountApp();
+      const pqaiPanel = container.querySelector('[data-testid="pqai-oxide-panel"]');
+      expect(pqaiPanel).toBeTruthy();
+      expect(pqaiPanel!.textContent).toContain('BN254 / PQAI Security Posture & Privacy Pools v2 Oxide Readiness');
+      expect(pqaiPanel!.textContent).toContain('Dec 31, 2026');
+      expect(pqaiPanel!.textContent).toContain('Oxide (by Aztec Labs)');
+      expect(pqaiPanel!.textContent).toContain('0xca1e…1F0C3');
+      expect(pqaiPanel!.textContent).toContain('Minimize idle parked balances');
+      expect(pqaiPanel!.textContent).toContain('Privacy History Unaffected');
+
+      // Official anti-phishing & blog links present
+      expect(
+        pqaiPanel!.querySelector(
+          'a[href="https://0xbow.io/blog/pqai-update-privacy-pools-v1-deposits-frozen-v2-migration-live"]',
+        ),
+      ).toBeTruthy();
+      expect(pqaiPanel!.querySelector('a[href="https://privacypools.com"]')).toBeTruthy();
+      expect(pqaiPanel!.querySelector('a[href="https://v1.privacypools.com"]')).toBeTruthy();
+
+      // Clicking "Non-Custodial Withdraw / Ragequit Exit" switches to Flow 4 Withdraw tab
+      const exitBtn = Array.from(pqaiPanel!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Non-Custodial Withdraw / Ragequit Exit'),
+      );
+      expect(exitBtn).toBeTruthy();
+      act(() => {
+        exitBtn!.click();
+      });
+      expect(container.querySelector('#pp-tab-withdraw')?.getAttribute('aria-selected')).toBe('true');
+
+      // Clicking "Inspect 6-Contract EIP-1967 Watch" navigates to Mainnet & Proofs and runs live slot check
+      const watchBtn = Array.from(pqaiPanel!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Inspect 6-Contract EIP-1967 Watch'),
+      );
+      expect(watchBtn).toBeTruthy();
+      act(() => {
+        watchBtn!.click();
+      });
+      expect(container.textContent).toContain('0xbow BSC Mainnet PQAI / Oxide TEE Co-Verifier Proxy Watch');
+      const liveCheckBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Check Live Mainnet EIP-1967 Slots (0 Targeted RPC)'),
+      );
+      expect(liveCheckBtn).toBeTruthy();
+      await act(async () => {
+        liveCheckBtn!.click();
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      expect(container.textContent).toContain('live RPC check');
+      expect(container.textContent).toContain('BN254 SINGLE-CURVE ACTIVE · OXIDE AUDIT PENDING');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

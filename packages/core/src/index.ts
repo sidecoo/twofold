@@ -264,13 +264,17 @@ export type {
 export {
   EIP1967_IMPLEMENTATION_SLOT,
   ZERO_IMPL_ADDRESS,
+  OXBOW_PQAI_DEC31_ADVISORY,
   OXBOW_BSC_MAINNET_PROXIES,
   ETHBEAT_COMPARISON_ROWS,
+  evaluatePqaiOperationalPosture,
   parseEip1967Implementation,
   checkMainnetPqaiProxies,
   getBaselinePqaiWatchReport,
 } from './pqai-watch.ts';
 export type {
+  OxbowPqaiAdvisory,
+  PqaiOperationalPosture,
   MainnetProxyBaseline,
   ProxyWatchEntry,
   PqaiWatchReport,

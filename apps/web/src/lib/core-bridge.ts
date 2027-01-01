@@ -129,9 +129,13 @@ import {
   EIP1967_IMPLEMENTATION_SLOT,
   ETHBEAT_COMPARISON_ROWS,
   OXBOW_BSC_MAINNET_PROXIES,
+  OXBOW_PQAI_DEC31_ADVISORY,
   checkMainnetPqaiProxies,
+  evaluatePqaiOperationalPosture,
   getBaselinePqaiWatchReport,
   type EthbeatComparisonRow,
+  type OxbowPqaiAdvisory,
+  type PqaiOperationalPosture,
   type PqaiWatchReport,
 } from '@twofold/core/pqai-watch.ts';
 
@@ -224,7 +228,9 @@ export {
   EIP1967_IMPLEMENTATION_SLOT,
   ETHBEAT_COMPARISON_ROWS,
   OXBOW_BSC_MAINNET_PROXIES,
+  OXBOW_PQAI_DEC31_ADVISORY,
   checkMainnetPqaiProxies,
+  evaluatePqaiOperationalPosture,
   getBaselinePqaiWatchReport,
 };
 
@@ -248,8 +254,10 @@ export type {
   LocalKeystoreEntry,
   MainnetReadonlyOverview,
   Note,
+  OxbowPqaiAdvisory,
   PaymentReceiptV1,
   PayoutRouting,
+  PqaiOperationalPosture,
   PqaiWatchReport,
   PrivacyPointsEstimate,
   PrivacyPointsPositionInput,

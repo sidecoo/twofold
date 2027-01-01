@@ -82,6 +82,7 @@ import {
   PR10_LIVE_PROOF,
 } from '../data/captures.ts';
 import type { OperatingMode } from './HeaderBar.tsx';
+import { PqaiOxidePosturePanel } from './PqaiOxidePosturePanel.tsx';
 
 type FlowTabId = 'deposit' | 'send' | 'swap' | 'withdraw';
 type SendSubMode = 'transfer' | 'stealth' | 'invoice';
@@ -911,6 +912,16 @@ export function PrivacyPoolsPanel({
   const [batchError, setBatchError] = useState<string | null>(null);
   const [holdMinutes, setHoldMinutes] = useState<number>(60);
   const [guardPoolSymbol, setGuardPoolSymbol] = useState<'BNB' | 'ppUSDT'>('BNB');
+  const ragequitDetailsRef = useRef<HTMLDetailsElement | null>(null);
+  const walletPanelRef = useRef<HTMLElement | null>(null);
+
+  const handleOpenWithdrawExit = () => {
+    setActiveTab('withdraw');
+    if (ragequitDetailsRef.current) {
+      ragequitDetailsRef.current.open = true;
+    }
+    walletPanelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
 
   const withdrawNum = Number(withdrawAmount);
   const withdrawFraction =
@@ -1668,7 +1679,7 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--neutral">10% Execution</span>
                 <span>
-                  Aligned with <strong>@0xprivacypools v1.10.1</strong> (Checked Payment Links, 0-RPC Keystore detect, local 6x Points, Cold Claim boundary),{' '}
+                  Aligned with <strong>@0xprivacypools v1.10.1</strong> (Checked Payment Links, 0-RPC Keystore detect, local 6x Points, Cold Claim boundary) &amp; <strong>Dec 31 PQAI / Oxide TEE readiness</strong>,{' '}
                   <a href={PR10_LIVE_PROOF.upstreamPr13Url} target="_blank" rel="noopener noreferrer">
                     0xbow PR #13 ↗
                   </a>
@@ -1694,8 +1705,14 @@ export function PrivacyPoolsPanel({
         </details>
       </section>
 
+      {/* Dec 31, 2026 @0xbowio BN254 / PQAI Security Posture & Privacy Pools v2 Oxide Readiness */}
+      <PqaiOxidePosturePanel
+        onOpenWithdrawExit={handleOpenWithdrawExit}
+        onOpenMainnetWatch={onOpenAuditEvidence}
+      />
+
       {/* Main Interactive Privacy Pools v2 Wallet Panel */}
-      <section className="panel" aria-labelledby="pp-panel-heading">
+      <section ref={walletPanelRef} className="panel" aria-labelledby="pp-panel-heading">
         <div className="panel-header">
           <div>
             <h2 id="pp-panel-heading" className="panel-title">
@@ -3296,7 +3313,7 @@ export function PrivacyPoolsPanel({
             </div>
 
             {/* Ragequit Escape Hatch — Interactive Owner-Signed Public Exit (W8 fix) */}
-            <details className="disclosure-card">
+            <details ref={ragequitDetailsRef} className="disclosure-card">
               <summary>
                 <span>Ragequit Escape Hatch (Unapproved Deposits Only · Public Exit)</span>
               </summary>
