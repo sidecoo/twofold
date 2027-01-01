@@ -8,7 +8,7 @@ Send privately inside **0xbow Privacy Pools v2**, swap or earn Aave v3 `ppUSDT` 
 - **Live Testnet Infrastructure (Chain 97):**
   - ASP + Faucet (`0.005 tBNB` drip · `0.2 tBNB`/day): `https://twofold-asp.sidecoo.com` (`/health`, `/rules`, `/association-set/root`, `/faucet`; `/labels/:n/status` permanently `404`)
   - Relayer: `https://twofold-relay.sidecoo.com` (`/v1/details/evm/97`)
-- **Repository:** [https://github.com/sidecoo/twofold](https://github.com/sidecoo/twofold) · **Demo Video:** [https://youtu.be/76bEwNJGYuM](https://youtu.be/76bEwNJGYuM)
+- **Repository:** [https://github.com/sidecoo/twofold](https://github.com/sidecoo/twofold) · **Demo Video:** [https://youtu.be/FrC776qqfwk](https://youtu.be/FrC776qqfwk)
 - **Track:** **Privacy Pools — Private Payments, Swaps, and Yield** (BNB Chain Privacy Hackathon)
 
 ---
