@@ -86,8 +86,20 @@ jobs:
             const out = {};
             for (const [k, p] of Object.entries(map)) {
               const r = JSON.parse(fs.readFileSync(p, "utf8"));
-              if (r.numFailedTests > 0) process.exit(1);
-              out[k] = r.numPassedTests;
+              if (r.numFailedTests > 0) {
+                console.error(`Failed tests in ${k}: ${r.numFailedTests}`);
+                process.exit(1);
+              }
+              const maxAllowedSkipped = k === "packages/chain-mirror" ? 3 : 0;
+              if (r.numPendingTests > maxAllowedSkipped) {
+                console.error(`Unexpected skipped tests in ${k}: ${r.numPendingTests} > ${maxAllowedSkipped}`);
+                process.exit(1);
+              }
+              if (r.numPassedTests + r.numPendingTests !== r.numTotalTests) {
+                console.error(`Count mismatch in ${k}: passed=${r.numPassedTests}, skipped=${r.numPendingTests}, total=${r.numTotalTests}`);
+                process.exit(1);
+              }
+              out[k] = r.numTotalTests;
             }
             console.log(JSON.stringify(out));
           ')
