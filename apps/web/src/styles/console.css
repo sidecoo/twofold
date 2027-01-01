@@ -1567,3 +1567,93 @@ a.badge {
 .link-btn:hover {
   color: var(--fg-primary);
 }
+
+/* Hero Dual-View Live BSC Mainnet Receipt Comparison (modern-web-guidance `card` compliant) */
+.dual-view-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.dual-view-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+}
+
+.dual-view-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 650;
+  color: var(--fg-primary);
+}
+
+.dual-view-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.dual-view-card {
+  container-type: inline-size;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.dual-view-card--observer {
+  border-top: 3px solid var(--border-strong);
+}
+
+.dual-view-card--auditor {
+  border-top: 3px solid var(--ctx-deposit);
+}
+
+.dual-view-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.dual-view-card > footer {
+  margin-top: auto;
+  padding-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.dual-view-card a:not(.btn):not(.badge) {
+  color: var(--ctx-mainnet-ink);
+  text-underline-offset: 2px;
+}
+
+.dual-view-card a:not(.btn):not(.badge):hover {
+  color: var(--fg-primary);
+}
+
+@container (width < 340px) {
+  .dual-view-card .kv-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+}
+
+@media (max-width: 960px) {
+  .dual-view-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

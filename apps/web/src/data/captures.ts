@@ -470,27 +470,27 @@ export const PR10_LIVE_PROOF = {
 
 export const MAINNET_ANONYMITY_SNAPSHOT = {
   chainId: 56,
-  snapshotBlock: '142,320,888',
-  measuredAt: '2026-12-30T06:37:05Z',
+  snapshotBlock: '142,766,159',
+  measuredAt: '2027-01-01T14:18:34Z',
   targetedRpcQueries: 0,
-  overallKNominal: 259,
+  overallKNominal: 263,
   overallKEffective: 17,
-  overallEntropyNominalBits: 8.02,
+  overallEntropyNominalBits: 8.04,
   overallEntropyEffectiveBits: 4.09,
-  overallErosionPct: 93.4,
-  totalWithdrawals: 288,
-  inPoolTransfers: 83,
-  totalRagequits: 54,
-  relaySwapsCount: 58,
+  overallErosionPct: 93.5,
+  totalWithdrawals: 293,
+  inPoolTransfers: 86,
+  totalRagequits: 56,
+  relaySwapsCount: 59,
   byAsset: [
     {
       symbol: 'BNB',
-      kNominal: 132,
+      kNominal: 136,
       kEffective: 9,
-      entropyNominalBits: 7.04,
+      entropyNominalBits: 7.09,
       entropyEffectiveBits: 3.17,
-      withdrawals: 140,
-      inPoolTransfers: 70,
+      withdrawals: 145,
+      inPoolTransfers: 73,
       heuristics: {
         singleDepositBatches: 74,
         fifoShortWindowMatches: 9,
@@ -619,6 +619,87 @@ export const MAINNET_YIELD_STEALTH_PROOF = {
   stealthRedeemTxHash: '0xe28816a8be2cb6e1262bfd075ac44be97926e43c5be9386d4c049e45e0a33e53' as const,
   roundTripNetCostUsd: '~$0.11',
 } as const;
+
+export const MAINNET_5OF5_PROOF = {
+  executedAt: '2027-01-01T14:16:24Z',
+  chainId: 56,
+  relayerSender: '0x9e2f1B234953F46c6091636290E9035618EA3C07' as const,
+  poolVault: '0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed' as const,
+  relaySwaps: '0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8' as const,
+  lifiDiamond: '0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE' as const,
+  keystoreAuthTx: '0xb8c043b6ab956c96b11686530b19f71fbc8cb6645645165755dd8e32057b831e' as const,
+  keystoreViewingTx: '0x6fd6a8f384c923465add458eaaaada3e1f6b59e54ff7a6a53cc9f9590175c2c0' as const,
+  depositTxHash: '0x47507df967b46ea82c5e00c2ec92b054bda4ff2b25a578b11934f3babdc32b8a' as const,
+  depositBlock: 142763197,
+  depositGasUsed: 596676,
+  depositAmountBnb: '0.02 BNB',
+  aspApprovedSetSize: 1990,
+  transferTxHash: '0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a' as const,
+  transferBlock: 142765443,
+  transferGasUsed: 871972,
+  transferTimestampIso: '2027-01-01T14:12:58Z',
+  transferAmountBnb: '0.0169 BNB',
+  transferRelayerFeeBnb: '0.00005445 BNB',
+  transferRecipient: '0x1c85A4a158BD78caDa5441b2485beC01a669A5c9' as const,
+  transferCommitment: '0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1' as const,
+  coldWithdrawTxHash: '0x937c849871908543b06737679427a9632cda2d933b64fe326bc51a3b95f7b34b' as const,
+  coldWithdrawBlock: 142765512,
+  coldWithdrawGasUsed: 1090394,
+  coldWithdrawAmountBnb: '0.01681524 BNB',
+  coldWithdrawRelayerFeeBnb: '0.00008392 BNB',
+  coldWithdrawRecipient: '0x6Ff5ddD1794DA5384fD2Dd1412a9Ab2f9bAE669a' as const,
+  relaySwapTxHash: '0xeb2aa0759c9b355b69ee479895155c056cb004f01304f5ce74c0467e26ef479f' as const,
+  relaySwapBlock: 142765896,
+  relaySwapGasUsed: 1046515,
+  relaySwapGrossBnb: '0.003 BNB',
+  relaySwapNetBnb: '0.002887 BNB',
+  relaySwapRelayerFeeBnb: '0.000113 BNB',
+  relaySwapRelayerFeeBps: 376,
+  relaySwapOutputUsdt: '1.331527 USDT',
+  relaySwapRecipient: '0x527b8Db1b0eb2810cA650804311a49F7d7f5b830' as const,
+  targetedPoolRpcLeaks: 0,
+  totalRound3NetCostUsd: '~$0.17',
+} as const;
+
+/**
+ * Verified live on-chain BSC Mainnet (Chain 56) official 0xbow Privacy Pools v2 selective-disclosure
+ * payment receipt preloaded in `/verify` and the Hero dual-view comparison so judges see an instant
+ * 4/4 Poseidon + live 0xbow EventSnapshot check on open (0 targeted RPC calls, 0 viewing keys shared).
+ */
+export const PRELOADED_LIVE_MAINNET_RECEIPT = {
+  type: 'privacy-pools-v2-payment-receipt' as const,
+  version: '1' as const,
+  pool: {
+    chainId: 56,
+    poolAddress: '0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed' as const,
+    tokenId: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE' as const,
+  },
+  payment: {
+    toRecipientWallet: '0x1c85A4a158BD78caDa5441b2485beC01a669A5c9' as const,
+    amount: '0x000000000000000000000000000000000000000000000000003c0a75e0b44000' as const,
+    amountFormatted: '0.0169 BNB',
+    txHash: '0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a' as const,
+    explorerUrl: 'https://bscscan.com/tx/0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a',
+    memo: 'Twofold Chain-56 In-Pool Private Transfer (Alice -> Bob)',
+  },
+  note: {
+    commitment: '0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1' as const,
+    value: '0x000000000000000000000000000000000000000000000000003c0a75e0b44000' as const,
+    tokenId: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE' as const,
+    label: '0x0cf96c2b6a6b16c6d4946d982facb5c986d000d5aaf56454602fb0a18336ae84' as const,
+    ownerAddress: '0x1c85A4a158BD78caDa5441b2485beC01a669A5c9' as const,
+    noteSecret: '0x202f25f7ea95bf440349b74b93dc8cdce75b7cd685ac350a2cddda6ef9bc5b8e' as const,
+    noteAddressHash: '0x16b3163402cc3b7b45db05d402353d6eb8aa3a50de3c2fdae8f56f1ca17b9893' as const,
+  },
+  verification: {
+    commitmentFormula: [
+      'noteAddressHash = Poseidon(note.ownerAddress, note.noteSecret)',
+      'precommitment   = Poseidon(noteAddressHash, note.tokenId, note.value, 0x0)',
+      'commitment      = Poseidon(precommitment, note.label)',
+    ] as const,
+    onChainCheck: 'Verified locally against mirrored PoolVault state-tree commitments (0 targeted RPC calls)',
+  },
+};
 
 /**
  * Verified live on-chain Chain-97 Privacy Pools v2 receipt preloaded in `/verify` so judges

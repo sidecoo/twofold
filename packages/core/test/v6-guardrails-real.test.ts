@@ -631,4 +631,63 @@ describe('P0-1/P0-2/P0-3/S7 script context sequencing, WAL persistence, full-rec
       ]),
     ).toBe(3);
   });
+
+  it('RelaySwaps mode: validates committed feeCommitment.amountSent against gross swap spend and rejects inflated amountSent or >600 bps fee', () => {
+    const grossSwap = parseEther('0.003');
+    const feeWei = parseEther('0.000113'); // 376 bps <= 600 bps
+
+    // Real 0xbow RelaySwaps committed quote: quote.amountSent omitted, feeCommitment.amountSent === grossSwap
+    const accepted = assertRelayQuoteAcceptable(
+      {
+        feeAmount: feeWei.toString(),
+        feeCommitment: {
+          feeAmount: feeWei.toString(),
+          amountSent: grossSwap.toString(),
+        },
+      },
+      {
+        expectedAmount: grossSwap,
+        mode: 'swap',
+        maxRelayFeeBps: 600,
+      },
+    );
+    expect(accepted.feeAmount).toBe(feeWei);
+    expect(accepted.amountSent).toBe(grossSwap);
+
+    // Inflated feeCommitment.amountSent (gross + fee double-charged) MUST be rejected
+    expect(() =>
+      assertRelayQuoteAcceptable(
+        {
+          feeAmount: feeWei.toString(),
+          feeCommitment: {
+            feeAmount: feeWei.toString(),
+            amountSent: (grossSwap + feeWei).toString(),
+          },
+        },
+        {
+          expectedAmount: grossSwap,
+          mode: 'swap',
+          maxRelayFeeBps: 600,
+        },
+      ),
+    ).toThrow(RelayQuoteError);
+
+    // Excessive relayer fee (>600 bps on 0.002 BNB) MUST be rejected
+    expect(() =>
+      assertRelayQuoteAcceptable(
+        {
+          feeAmount: parseEther('0.00013').toString(), // 650 bps > 600 bps
+          feeCommitment: {
+            feeAmount: parseEther('0.00013').toString(),
+            amountSent: parseEther('0.002').toString(),
+          },
+        },
+        {
+          expectedAmount: parseEther('0.002'),
+          mode: 'swap',
+          maxRelayFeeBps: 600,
+        },
+      ),
+    ).toThrow(RelayQuoteError);
+  });
 });

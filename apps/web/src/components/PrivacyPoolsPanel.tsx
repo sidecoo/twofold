@@ -75,11 +75,13 @@ import type { ProvingProgressEvent } from '../lib/worker-prover.ts';
 import {
   FORK_E2E_SUMMARY,
   LIVE_CHAIN97_DEPLOYMENT,
+  MAINNET_5OF5_PROOF,
   MAINNET_ANONYMITY_SNAPSHOT,
   MAINNET_AUDIT,
   MAINNET_LIVE_PROOF,
   MAINNET_YIELD_STEALTH_PROOF,
   PR10_LIVE_PROOF,
+  PRELOADED_LIVE_MAINNET_RECEIPT,
 } from '../data/captures.ts';
 import type { OperatingMode } from './HeaderBar.tsx';
 import { PqaiOxidePosturePanel } from './PqaiOxidePosturePanel.tsx';
@@ -1616,6 +1618,27 @@ export function PrivacyPoolsPanel({
               </ul>
             )}
 
+            {abRunning && !abResult && (
+              <div className="callout callout--deposit mt-sm" role="note" data-testid="ab-wait-mainnet-proof">
+                <strong>While Chain-97 proving &amp; ASP batching run — inspect our live verified BSC Mainnet (Chain 56) receipt:</strong>{' '}
+                In-pool transfer{' '}
+                <a
+                  href={PRELOADED_LIVE_MAINNET_RECEIPT.payment.explorerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mono"
+                >
+                  {MAINNET_5OF5_PROOF.transferTxHash.slice(0, 14)}…{MAINNET_5OF5_PROOF.transferTxHash.slice(-6)} ↗
+                </a>{' '}
+                (block <span className="mono">{MAINNET_5OF5_PROOF.transferBlock.toLocaleString()}</span> ·{' '}
+                <strong>{MAINNET_5OF5_PROOF.transferAmountBnb}</strong> shielded, commitment{' '}
+                <code className="mono">{MAINNET_5OF5_PROOF.transferCommitment.slice(0, 14)}…</code> · 0 targeted RPC reads).{' '}
+                <a href="/verify" target="_blank" rel="noopener noreferrer">
+                  Auto-verify 4/4 on-chain in /verify (new tab) ↗
+                </a>
+              </div>
+            )}
+
             {abError && (
               <div className="callout callout--danger" role="alert">
                 <strong>Live Alice → Bob stopped:</strong> {abError}
@@ -1678,30 +1701,127 @@ export function PrivacyPoolsPanel({
           </div>
         )}
 
-        {/* For Privacy Pools Judges (30-Second Proof Map) */}
-        <details className="disclosure-card mt-sm" open>
+        {/* Hero Dual-View Mainnet Receipt: Two Views of One Live BSC Mainnet Payment */}
+        <div className="dual-view-section" data-testid="hero-dual-view-mainnet">
+          <div className="dual-view-header">
+            <h3 className="dual-view-title">Two Views of One Live BSC Mainnet Payment</h3>
+            <span className="badge badge--mainnet">
+              BSC Mainnet 5/5 · Block {MAINNET_5OF5_PROOF.transferBlock.toLocaleString()} · 0 Targeted Pool RPC
+            </span>
+          </div>
+          <div className="dual-view-grid">
+            <article className="dual-view-card dual-view-card--observer" aria-label="What BscScan sees on BSC Mainnet">
+              <header>
+                <span className="badge badge--neutral">What BscScan Sees (Public Observer)</span>
+                <span className="field-hint mono">Chain 56 · Relayed</span>
+              </header>
+              <dl className="kv-list">
+                <dt>Mainnet Tx</dt>
+                <dd className="mono">
+                  <a
+                    href={PRELOADED_LIVE_MAINNET_RECEIPT.payment.explorerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {MAINNET_5OF5_PROOF.transferTxHash.slice(0, 16)}…{MAINNET_5OF5_PROOF.transferTxHash.slice(-6)} ↗
+                  </a>
+                </dd>
+                <dt>tx.from (Gas Payer)</dt>
+                <dd className="mono">
+                  {MAINNET_5OF5_PROOF.relayerSender.slice(0, 12)}…{MAINNET_5OF5_PROOF.relayerSender.slice(-4)} (0xbow Relayer)
+                </dd>
+                <dt>Shielded Commitment</dt>
+                <dd className="mono">
+                  {MAINNET_5OF5_PROOF.transferCommitment.slice(0, 18)}…{MAINNET_5OF5_PROOF.transferCommitment.slice(-6)}
+                </dd>
+                <dt>Alice / Bob / Amount</dt>
+                <dd>
+                  <strong>Zero link to Alice or Bob</strong> — amount hidden (only{' '}
+                  <span className="mono">{MAINNET_5OF5_PROOF.transferRelayerFeeBnb}</span> relayer fee visible)
+                </dd>
+              </dl>
+              <footer>
+                <a
+                  href={PRELOADED_LIVE_MAINNET_RECEIPT.payment.explorerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                >
+                  Inspect Raw Tx on BscScan ↗
+                </a>
+              </footer>
+            </article>
+
+            <article className="dual-view-card dual-view-card--auditor" aria-label="What the selective-disclosure receipt reveals">
+              <header>
+                <span className="badge badge--deposit">Selective-Disclosure Receipt (Auditor)</span>
+                <span className="badge badge--deposit">4/4 Verified On-Chain</span>
+              </header>
+              <dl className="kv-list">
+                <dt>Verified Amount</dt>
+                <dd className="mono">
+                  <strong>{MAINNET_5OF5_PROOF.transferAmountBnb}</strong> · Official PoolVault <code>0x0Eb4…97ed</code>
+                </dd>
+                <dt>Recipient / Block</dt>
+                <dd className="mono">
+                  {MAINNET_5OF5_PROOF.transferRecipient.slice(0, 12)}…{MAINNET_5OF5_PROOF.transferRecipient.slice(-4)} · blk{' '}
+                  {MAINNET_5OF5_PROOF.transferBlock.toLocaleString()} ({MAINNET_5OF5_PROOF.transferTimestampIso})
+                </dd>
+                <dt>Poseidon Preimage</dt>
+                <dd>
+                  Recomputes exact on-chain commitment locally · <strong>0 viewing keys shared</strong>
+                </dd>
+                <dt>RPC Privacy</dt>
+                <dd>
+                  <strong>0 targeted pool reads</strong> (verified against live 0xbow bulk EventSnapshot)
+                </dd>
+              </dl>
+              <footer>
+                <button
+                  type="button"
+                  className="btn btn--deposit"
+                  data-testid="hero-verify-mainnet-btn"
+                  onClick={() => onExportReceipt(PRELOADED_LIVE_MAINNET_RECEIPT)}
+                >
+                  Verify This BSC Mainnet Receipt in /verify (4/4) ↗
+                </button>
+              </footer>
+            </article>
+          </div>
+        </div>
+
+        {/* For Privacy Pools Judges (Collapsed by Default to One Crisp Line) */}
+        <details className="disclosure-card mt-sm" data-testid="judge-proof-map">
           <summary>
-            <span>For Privacy Pools Judges (30-Second Proof Map · 5 Official Weights)</span>
+            <span>Mainnet 5/5 · 0 targeted pool reads · Forge-a-proof lab</span>
           </summary>
           <div className="disclosure-body">
             <div className="judge-grid">
               <div className="judge-row">
                 <span className="badge badge--deposit">30% Usefulness</span>
                 <span>
-                  1-Click live Alice→Bob private payment, Private Salary &amp; <code>ppUSDT</code> yield presets, plus opt-in{' '}
-                  <strong>BSC Mainnet (0xbow Live)</strong> MetaMask support.
+                  1-Click live Alice→Bob private payment, Private Salary &amp; <code>ppUSDT</code> yield presets, opt-in{' '}
+                  <strong>BSC Mainnet (0xbow Live)</strong> MetaMask support, and live Mainnet <code>/verify</code> receipts.
                 </span>
               </div>
               <div className="judge-row">
-                <span className="badge badge--deposit">25% v2 Features (5/5 Chain 97 · 8 Mainnet Txs)</span>
+                <span className="badge badge--deposit">25% v2 Features (5/5 BSC Mainnet · 5/5 Chain 97)</span>
                 <span>
-                  Live Mainnet:{' '}
-                  <a href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.depositTxHash}`} target="_blank" rel="noopener noreferrer">
-                    BNB Shield ↗
+                  Official 0xbow Mainnet 5/5:{' '}
+                  <a href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.depositTxHash}`} target="_blank" rel="noopener noreferrer">
+                    Deposit ↗
                   </a>{' '}
                   ·{' '}
-                  <a href={`https://bscscan.com/tx/${MAINNET_LIVE_PROOF.withdrawTxHash}`} target="_blank" rel="noopener noreferrer">
-                    Withdraw ↗
+                  <a href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.transferTxHash}`} target="_blank" rel="noopener noreferrer">
+                    In-Pool Transfer ↗
+                  </a>{' '}
+                  ·{' '}
+                  <a href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.coldWithdrawTxHash}`} target="_blank" rel="noopener noreferrer">
+                    Cold Withdraw ↗
+                  </a>{' '}
+                  ·{' '}
+                  <a href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.relaySwapTxHash}`} target="_blank" rel="noopener noreferrer">
+                    RelaySwaps ({MAINNET_5OF5_PROOF.relaySwapOutputUsdt}) ↗
                   </a>{' '}
                   ·{' '}
                   <a href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.yieldDepositTxHash}`} target="_blank" rel="noopener noreferrer">
@@ -1711,13 +1831,13 @@ export function PrivacyPoolsPanel({
                   <a href={`https://bscscan.com/tx/${MAINNET_YIELD_STEALTH_PROOF.stealthWithdrawTxHash}`} target="_blank" rel="noopener noreferrer">
                     ERC-5564 Stealth ↗
                   </a>{' '}
-                  + Chain 97 5/5 (incl. <code>RelaySwaps</code> &amp; Dual-Verifier Lab).
+                  + Chain-97 Dual-Verifier Lab.
                 </span>
               </div>
               <div className="judge-row">
                 <span className="badge badge--spend">20% UX</span>
                 <span>
-                  Zero-MetaMask ephemeral wallet + 0.005 tBNB faucet (waits for receipt) + non-blocking Web Worker Groth16 progress bar.
+                  Zero-MetaMask ephemeral wallet + 0.005 tBNB faucet (waits for receipt) + preloaded BSC Mainnet <code>/verify</code> + non-blocking Web Worker Groth16 progress bar.
                 </span>
               </div>
               <div className="judge-row">

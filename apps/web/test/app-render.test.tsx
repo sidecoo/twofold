@@ -40,7 +40,14 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
     const container = mountApp();
     expect(container.textContent).toContain('Private payments on BNB Chain. Prove only what you choose.');
     expect(container.textContent).toContain('Send a Private Payment (Alice → Bob)');
-    expect(container.textContent).toContain('For Privacy Pools Judges (30-Second Proof Map · 5 Official Weights)');
+    expect(container.textContent).toContain('Two Views of One Live BSC Mainnet Payment');
+    expect(container.textContent).toContain('What BscScan Sees (Public Observer)');
+    expect(container.textContent).toContain('Selective-Disclosure Receipt (Auditor)');
+    expect(container.textContent).toContain('0.0169 BNB');
+    expect(container.textContent).toContain('Mainnet 5/5 · 0 targeted pool reads · Forge-a-proof lab');
+    const judgeMap = container.querySelector('[data-testid="judge-proof-map"]') as HTMLDetailsElement | null;
+    expect(judgeMap).toBeTruthy();
+    expect(judgeMap!.open).toBe(false);
     expect(container.textContent).toContain('1-Click: Private Salary Payout');
     expect(container.textContent).toContain('1-Click: Spend ppUSDT Yield');
     expect(container.textContent).toContain('1-Click Free Testnet tBNB (0.005 tBNB)');
@@ -85,7 +92,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
     expect(container.textContent).toContain('BSC Mainnet (0xbow Live · Chain 56)');
     expect(container.textContent).toContain('Connect MetaMask (BSC Mainnet · 0xbow Live)');
     expect(container.textContent).toContain('0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed');
-    expect(container.textContent).toContain('83 in-pool transfers');
+    expect(container.textContent).toContain('86 in-pool transfers');
 
     // Raising mainnet deposit above 0.05 BNB displays the safety confirmation prompt
     const depInput = container.querySelector('#dep-amt') as HTMLInputElement | null;
@@ -119,7 +126,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
     expect(container.textContent).toContain('5-Guard Privacy Shield');
     expect(container.textContent).toContain('1. Timing Guard');
     expect(container.textContent).toContain('2. Non-Exact Amount Guard');
-    expect(container.textContent).toContain('k_nom 259 → k_eff 17');
+    expect(container.textContent).toContain('k_nom 263 → k_eff 17');
 
     const input = container.querySelector('#wd-amt') as HTMLInputElement | null;
     const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -389,14 +396,14 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
         await new Promise((r) => setTimeout(r, 80));
       });
       const receiptArea = container.querySelector('#receipt-json') as HTMLTextAreaElement | null;
-      expect(receiptArea?.value).toContain('0xa85ee4d037988bc1bfceeb69696b33bf10a8526ffbecc33f02cec80e2570b8dd');
+      expect(receiptArea?.value).toContain('0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a');
 
       navTo('Mainnet & Proofs');
       expect(container.querySelector('[data-testid="mainnet-proofs-tabs"]')).toBeTruthy();
-      expect(container.textContent).toContain('83 relayed in-pool transfers');
+      expect(container.textContent).toContain('86 relayed in-pool transfers');
       expect(container.textContent).toContain('Refresh Live Mainnet Snapshot (0 RPC)');
       const bscscanLinks = Array.from(container.querySelectorAll('a[href^="https://bscscan.com/tx/"]'));
-      expect(bscscanLinks.length).toBeGreaterThanOrEqual(6);
+      expect(bscscanLinks.length).toBeGreaterThanOrEqual(10);
 
       const leakTab = container.querySelector('#proofs-tab-egress-visibility') as HTMLButtonElement | null;
       expect(leakTab).toBeTruthy();
@@ -441,7 +448,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       expect(pr10AuthorLink).toBeTruthy();
       expect(container.textContent).toContain('siriusthemaster');
       expect(container.textContent).toContain("Independently checked by PR #10's author");
-      expect(container.textContent).toContain('25% v2 Features (5/5 Chain 97');
+      expect(container.textContent).toContain('25% v2 Features (5/5 BSC Mainnet · 5/5 Chain 97)');
 
       // 2. Local 6x Privacy Points Estimator is COLLAPSED by default with explicit Pre-Oxide warning
       const pointsDisclosure = container.querySelector('[data-testid="points-estimator-disclosure"]') as HTMLDetailsElement | null;
@@ -731,6 +738,65 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       expect(calls).toBe(2);
     } finally {
       clearLiveRelayerStatusCache();
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('Hero Dual-View Mainnet Receipt opens /verify and auto-verifies BSC Mainnet (Chain 56) receipt 4/4 ON-CHAIN with 0 targeted RPC', async () => {
+    const mainnetCommitmentDec = BigInt(
+      '0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1',
+    ).toString(10);
+    const seenRpcMethods: string[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { id?: number; method?: string };
+        if (body.method) seenRpcMethods.push(body.method);
+        const result = body.method === 'eth_blockNumber' ? '0x8824e50' : [];
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/56/public/event-snapshot/payload')) {
+        return new Response(
+          JSON.stringify({
+            snapshotBlockNumber: '142766159',
+            deposits: [],
+            transacts: [
+              {
+                outputCommitments: [mainnetCommitmentDec],
+                blockTimestamp: '2027-01-01T14:12:58.000Z',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ snapshotBlockNumber: '151000000', deposits: [], transacts: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const container = mountApp();
+      const verifyBtn = container.querySelector('[data-testid="hero-verify-mainnet-btn"]') as HTMLButtonElement | null;
+      expect(verifyBtn).toBeTruthy();
+      act(() => {
+        verifyBtn!.click();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 250));
+      });
+
+      expect(container.textContent).toContain('VERIFIED ON-CHAIN (4/4 · BSC MAINNET CHAIN 56)');
+      expect(container.textContent).toContain('0.0169 BNB');
+      expect(container.textContent).toContain('0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1');
+      expect(seenRpcMethods).not.toContain('eth_call');
+    } finally {
       globalThis.fetch = origFetch;
     }
   });

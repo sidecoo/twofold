@@ -1,0 +1,91 @@
+{
+  "ok": true,
+  "executedAt": "2027-01-01T14:16:24.534Z",
+  "chainId": 56,
+  "network": "BNB Smart Chain Mainnet (0xbow Official RelaySwaps)",
+  "runMode": "existing-note",
+  "transportMode": "direct",
+  "preflight": {
+    "mode": "resume-execute",
+    "runMode": "existing-note",
+    "transportMode": "direct",
+    "scannedAt": "2027-01-01T14:15:58.649Z",
+    "chainId": 56,
+    "headBlock": "142765838",
+    "relaySwaps": {
+      "contract": "0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8",
+      "relayerAddress": "0x9e2f1B234953F46c6091636290E9035618EA3C07",
+      "swapsSupported": true,
+      "maxSwapValueBnb": "0.44",
+      "ppRouterReference": "0x9929Ad2Edc2E0B5D59C3f5b2910812D0c8b84E16"
+    },
+    "plannedSwap": {
+      "inputAsset": "BNB (native shielded note)",
+      "outputToken": "0x55d398326f99059fF775485246999027B3197955",
+      "outputSymbol": "USDT",
+      "grossSpendBnb": "0.003",
+      "relayerFeeBnb": "0.000113",
+      "relayerFeeBps": 376,
+      "maxRelayFeeBps": 600,
+      "netSwapInputBnb": "0.002887"
+    },
+    "lifiQuote": {
+      "swapTarget": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+      "routerApprovedOnChain": true,
+      "fromNetBnb": "0.002887",
+      "quotedOutputUsdt": "1.336550409225369611",
+      "minOutputUsdt": "1.329867657179242763",
+      "localDecodedFn": "swapTokensMultipleV3NativeToERC20",
+      "localDecodedReceiverMatches": true,
+      "localDecodedOutputTokenMatches": true,
+      "localDecodeTargetedRpcCalls": 0
+    },
+    "costCheck": {
+      "bnbPriceUsdUsed": 462.95,
+      "relayerAndGasFeeUsd": 0.0523,
+      "estimatedSlippageUsd": 0.0067,
+      "estimatedTotalNetCostUsd": 0.059,
+      "conservativeNetCostAt650Usd": 0.0802,
+      "maxNetUsd": 0.15,
+      "withinBudget": true
+    },
+    "targetedPoolRpcLeaks": 0
+  },
+  "deposit": null,
+  "relaySwap": {
+    "txHash": "0xeb2aa0759c9b355b69ee479895155c056cb004f01304f5ce74c0467e26ef479f",
+    "recipient": "0x527b8Db1b0eb2810cA650804311a49F7d7f5b830",
+    "tokenIn": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "outputToken": "0x55d398326f99059fF775485246999027B3197955",
+    "netSwapAmountWei": "2887000000000000",
+    "minOutputAmountWei": "1325768257495889984",
+    "relayerFeeWei": "113000000000000",
+    "swapTarget": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+    "localDecodedCalls": 1,
+    "shape": {
+      "at": "2027-01-01T14:16:24.281Z",
+      "kind": "swap",
+      "inputs": 1,
+      "outputs": 1,
+      "shape": "1x1",
+      "distinctLabels": 1,
+      "txHash": "0xeb2aa0759c9b355b69ee479895155c056cb004f01304f5ce74c0467e26ef479f"
+    },
+    "deliveredOutputWei": "1331527097420724973",
+    "deliveredOutputFormatted": "1.331527097420724973",
+    "explorerUrl": "https://bscscan.com/tx/0xeb2aa0759c9b355b69ee479895155c056cb004f01304f5ce74c0467e26ef479f"
+  },
+  "changeRecovery": {
+    "skipped": true,
+    "reason": "existing-note mode preserves remaining shielded change",
+    "remainingPoolWei": "preserved"
+  },
+  "egressSummary": {
+    "transportMode": "direct",
+    "targetedPoolRpcLeaks": 0,
+    "totalRouteEntries": 56,
+    "depositRouteEntries": 0,
+    "swapRouteEntries": 56,
+    "changeRouteEntries": 0
+  }
+}

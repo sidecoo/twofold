@@ -204,10 +204,10 @@ export function assertRelayQuoteAcceptable(
 
   const amountSent =
     mode === 'swap' && (quote.amountSent === undefined || quote.amountSent === '')
-      ? expectedAmount + feeAmount
+      ? expectedAmount
       : parseQuoteBigInt(quote.amountSent, 'quote.amountSent');
   const expectedAmountSent =
-    mode === 'gross'
+    mode === 'gross' || mode === 'swap'
       ? expectedAmount
       : mode === 'gross-or-net' || mode === 'transfer'
         ? amountSent === expectedAmount
@@ -216,7 +216,7 @@ export function assertRelayQuoteAcceptable(
         : expectedAmount + feeAmount;
   if (amountSent !== expectedAmountSent) {
     throw new RelayQuoteError(
-      `relayer quote.amountSent (${amountSent}) does not match expected ${mode === 'gross' ? 'shareAmount' : 'amount + feeAmount'} (${expectedAmountSent})`,
+      `relayer quote.amountSent (${amountSent}) does not match expected ${mode === 'gross' ? 'shareAmount' : mode === 'swap' ? 'gross swap amount' : 'amount + feeAmount'} (${expectedAmountSent})`,
     );
   }
 
@@ -224,7 +224,7 @@ export function assertRelayQuoteAcceptable(
     const commitmentAmountSent = parseQuoteBigInt(quote.feeCommitment.amountSent, 'quote.feeCommitment.amountSent');
     if (commitmentAmountSent !== expectedAmountSent) {
       throw new RelayQuoteError(
-        `relayer quote.feeCommitment.amountSent (${commitmentAmountSent}) does not match expected ${mode === 'gross' ? 'shareAmount' : 'amount + feeAmount'} (${expectedAmountSent})`,
+        `relayer quote.feeCommitment.amountSent (${commitmentAmountSent}) does not match expected ${mode === 'gross' ? 'shareAmount' : mode === 'swap' ? 'gross swap amount' : 'amount + feeAmount'} (${expectedAmountSent})`,
       );
     }
   }
@@ -604,15 +604,71 @@ export class TwofoldWallet {
       { logger: SILENT_LOGGER },
     );
 
+    // SDK 1.1.0's HttpASPDataProvider.getEventSnapshot() validates the snapshot envelope with a
+    // schema that strips the raw `notes` array returned by 0xbow's `/public/event-snapshot/payload`.
+    // Capture valid raw encrypted note rows from that exact same bulk HTTP response (0 extra calls)
+    // so snapshot-seeded Local Chain Mirrors can discover pre-snapshot notes without per-client cursors.
+    type RawSnapshotNote = {
+      blockNumber: string;
+      txHash: string;
+      hint: string;
+      ephemeralPubKey: string;
+      encryptedPayload: string;
+    };
+    const snapshotNotesRef: { current?: RawSnapshotNote[] } = {};
+    const readCapturedSnapshotNotes = (): RawSnapshotNote[] | undefined => snapshotNotesRef.current;
+    const aspHttpClient: typeof httpClient = {
+      get: async <T>(url: string, opts?: Parameters<typeof httpClient.get>[1]): Promise<T> => {
+        const res = await httpClient.get<T>(url, opts);
+        if (url.includes('/public/event-snapshot/payload') && res && typeof res === 'object') {
+          const rawNotes = (res as { notes?: unknown }).notes;
+          if (Array.isArray(rawNotes)) {
+            snapshotNotesRef.current = rawNotes.filter(
+              (n): n is RawSnapshotNote =>
+                Boolean(n) &&
+                typeof n === 'object' &&
+                typeof (n as RawSnapshotNote).blockNumber === 'string' &&
+                typeof (n as RawSnapshotNote).txHash === 'string' &&
+                typeof (n as RawSnapshotNote).hint === 'string' &&
+                typeof (n as RawSnapshotNote).ephemeralPubKey === 'string' &&
+                typeof (n as RawSnapshotNote).encryptedPayload === 'string' &&
+                (n as RawSnapshotNote).encryptedPayload.length > 2,
+            );
+          }
+        }
+        return res;
+      },
+      post: httpClient.post.bind(httpClient),
+      getBinary: httpClient.getBinary.bind(httpClient),
+    };
+
     const rawAsp = new HttpASPDataProvider(
       {
         aspUrl: profile.aspUrl,
         chainId: profile.chainId,
         entrypointAddress: profile.deployment.entrypoint,
-        httpClient,
+        httpClient: aspHttpClient,
       },
       { logger: SILENT_LOGGER },
     );
+
+    const mirrorAsp = new Proxy(rawAsp, {
+      get(target, prop, receiver) {
+        if (prop === 'getEventSnapshot') {
+          return async () => {
+            snapshotNotesRef.current = undefined;
+            const snap = await target.getEventSnapshot();
+            const captured = readCapturedSnapshotNotes();
+            if (captured && captured.length > 0) {
+              return { ...snap, notes: captured };
+            }
+            return snap;
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
 
     const mirror = await createChainMirror({
       chainId: profile.chainId,
@@ -629,7 +685,7 @@ export class TwofoldWallet {
       seedFromSnapshot: profile.seedFromSnapshot,
       preloadedSnapshot: options.preloadedSnapshot,
       upstream: upstreamRpc,
-      asp: rawAsp,
+      asp: mirrorAsp,
       store: options.mirrorStore ?? new MemoryStore(),
       blocks: viemBlockSource(publicClient as never),
       logger: options.mirrorLogger,

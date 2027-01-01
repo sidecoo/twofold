@@ -20,7 +20,11 @@ import {
   type PaymentReceiptV1,
   type ReceiptVerificationResult,
 } from '../lib/core-bridge.ts';
-import { PR10_LIVE_PROOF, PRELOADED_LIVE_CHAIN97_RECEIPT } from '../data/captures.ts';
+import {
+  PR10_LIVE_PROOF,
+  PRELOADED_LIVE_CHAIN97_RECEIPT,
+  PRELOADED_LIVE_MAINNET_RECEIPT,
+} from '../data/captures.ts';
 
 interface ReceiptAuditorPanelProps {
   initialReceipt?: PaymentReceiptV1 | null;
@@ -462,7 +466,8 @@ export function ReceiptAuditorPanel({
       }
 
       // 3. In Offline mode preload the clearly labelled offline fixture; in Live mode preload our
-      // verified live on-chain Chain-97 receipt and auto-verify strictly against the live snapshot!
+      // verified live on-chain BSC Mainnet (Chain 56) selective-disclosure receipt and auto-verify
+      // 4/4 ON-CHAIN strictly against 0xbow's live BSC Mainnet bulk EventSnapshot + public tail sync!
       if (offlineFixtureActive) {
         const fixture = await buildSampleComplianceReceipt();
         const text = JSON.stringify(fixture.receipt, null, 2);
@@ -470,7 +475,7 @@ export function ReceiptAuditorPanel({
         setRawJson(text);
         await runVerification(text, trusted);
       } else {
-        const text = JSON.stringify(PRELOADED_LIVE_CHAIN97_RECEIPT, null, 2);
+        const text = JSON.stringify(PRELOADED_LIVE_MAINNET_RECEIPT, null, 2);
         setUsingOfflineFixture(false);
         setRawJson(text);
         await runVerification(text, trusted);
@@ -590,6 +595,19 @@ export function ReceiptAuditorPanel({
             </button>
             <button
               type="button"
+              className="btn btn--deposit"
+              disabled={busy}
+              onClick={() => {
+                setUsingOfflineFixture(false);
+                const text = JSON.stringify(PRELOADED_LIVE_MAINNET_RECEIPT, null, 2);
+                setRawJson(text);
+                void runVerification(text, mirrorMap);
+              }}
+            >
+              Load Verified BSC Mainnet (Chain 56) Receipt
+            </button>
+            <button
+              type="button"
               className="btn"
               disabled={busy}
               onClick={() => {
@@ -599,7 +617,7 @@ export function ReceiptAuditorPanel({
                 void runVerification(text, mirrorMap);
               }}
             >
-              Load Verified On-Chain Chain-97 Receipt
+              Load Verified Chain-97 Receipt
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => void handleLoadOfflineFixture()}>
               Load Offline Poseidon Self-Test Fixture
@@ -640,7 +658,9 @@ export function ReceiptAuditorPanel({
                   {result.valid
                     ? usingOfflineFixture
                       ? 'VERIFIED (OFFLINE SELF-TEST FIXTURE) — Poseidon & fixture tree match'
-                      : 'VERIFIED ON-CHAIN — Receipt matches recomputed Poseidon commitment & live snapshot'
+                      : parsedReceiptForDisplay?.pool?.chainId === 56
+                        ? 'VERIFIED ON-CHAIN (4/4 · BSC MAINNET CHAIN 56) — Receipt matches recomputed Poseidon commitment & live 0xbow snapshot'
+                        : 'VERIFIED ON-CHAIN (4/4) — Receipt matches recomputed Poseidon commitment & live snapshot'
                     : 'REJECTED — Receipt failed cryptographic or inclusion verification'}
                 </strong>
                 <div className="field-hint">

@@ -13,7 +13,13 @@ import {
   type PqaiWatchReport,
   type RawPublicEventSnapshot,
 } from '../lib/core-bridge.ts';
-import { MAINNET_ANONYMITY_SNAPSHOT, MAINNET_AUDIT, MAINNET_LIVE_PROOF, MAINNET_YIELD_STEALTH_PROOF } from '../data/captures.ts';
+import {
+  MAINNET_5OF5_PROOF,
+  MAINNET_ANONYMITY_SNAPSHOT,
+  MAINNET_AUDIT,
+  MAINNET_LIVE_PROOF,
+  MAINNET_YIELD_STEALTH_PROOF,
+} from '../data/captures.ts';
 
 interface DisplaySnapshot {
   readonly snapshotBlock: string;
@@ -165,18 +171,95 @@ export function MainnetWatchPanel({ view = 'all' }: MainnetWatchPanelProps = {})
     <div className="tabpanel-inner">
       {showProofsAndMonitor && (
         <>
-      {/* Card 0: Live BSC Mainnet (Chain 56) 0xbow Nym + 0-Targeted-RPC Proofs */}
+      {/* Card 0: Live BSC Mainnet (Chain 56) 0xbow 5/5 Full Slam Proofs */}
       <section className="panel" aria-labelledby="mainnet-live-proof-heading">
         <div className="panel-header">
           <div>
             <h2 id="mainnet-live-proof-heading" className="panel-title">
-              Live BSC Mainnet (Chain 56) 0xbow Proofs — BNB, ppUSDT Aave v3 Yield &amp; Atomic ERC-5564 Stealth
+              Live BSC Mainnet (Chain 56) 0xbow 5/5 Proofs — Deposit, In-Pool Transfer, Withdraw, RelaySwaps &amp; ppUSDT Yield + Stealth
             </h2>
             <p className="panel-subtitle">
-              Real 0xbow Privacy Pools v2 mainnet rounds executed via Twofold&apos;s root-verified Local Chain Mirror (<strong>0 targeted shielded-pool RPC leaks</strong>): Round 1 BNB deposit + relayed withdraw over dual Nym exits (net <strong>{MAINNET_LIVE_PROOF.roundTripNetCostUsd}</strong>); Round 2 <code>ppUSDT</code> Aave v3 yield deposit + relayed unwrap + atomic ERC-5564 stealth withdrawal &amp; redemption (net <strong>{MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}</strong>).
+              All <strong>5/5 official 0xbow Privacy Pools v2 operations</strong> executed on BSC Mainnet via Twofold&apos;s root-verified Local Chain Mirror (<strong>0 targeted shielded-pool RPC leaks</strong>): Round 1 BNB deposit + relayed withdraw over dual Nym exits (<strong>{MAINNET_LIVE_PROOF.roundTripNetCostUsd}</strong>); Round 2 <code>ppUSDT</code> Aave v3 yield + atomic ERC-5564 stealth (<strong>{MAINNET_YIELD_STEALTH_PROOF.roundTripNetCostUsd}</strong>); Round 3 in-pool private transfer + cold withdraw + <code>RelaySwaps</code> BNB → USDT via LiFi Diamond (<strong>{MAINNET_5OF5_PROOF.totalRound3NetCostUsd}</strong>).
             </p>
           </div>
-          <span className="badge badge--deposit">BSC Mainnet Live · 8 Verified Txs</span>
+          <span className="badge badge--deposit">BSC Mainnet 5/5 · 14 Verified Txs</span>
+        </div>
+
+        <div className="grid-2 mb-sm">
+          <div className="ctx-card ctx-card--deposit">
+            <div className="btn-row">
+              <span className="badge badge--deposit">Round 3 · Official Mainnet In-Pool Transfer + Receipt</span>
+              <span className="badge badge--neutral">0 Targeted Pool RPC</span>
+            </div>
+            <dl className="kv-list mt-sm">
+              <dt>0xbow Mainnet Deposit ({MAINNET_5OF5_PROOF.depositAmountBnb})</dt>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.depositTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_5OF5_PROOF.depositTxHash} ↗
+                </a>
+              </dd>
+              <dt>In-Pool Transfer ({MAINNET_5OF5_PROOF.transferAmountBnb} Alice → Bob)</dt>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.transferTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_5OF5_PROOF.transferTxHash} ↗
+                </a>
+              </dd>
+              <dt>Cold Register &amp; Withdraw ({MAINNET_5OF5_PROOF.coldWithdrawAmountBnb})</dt>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.coldWithdrawTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_5OF5_PROOF.coldWithdrawTxHash} ↗
+                </a>
+              </dd>
+              <dt>Blocks / ASP / Fee</dt>
+              <dd className="mono">
+                dep blk {MAINNET_5OF5_PROOF.depositBlock.toLocaleString()} (ASP {MAINNET_5OF5_PROOF.aspApprovedSetSize}) · tx blk{' '}
+                {MAINNET_5OF5_PROOF.transferBlock.toLocaleString()} (fee {MAINNET_5OF5_PROOF.transferRelayerFeeBnb}) · wd blk{' '}
+                {MAINNET_5OF5_PROOF.coldWithdrawBlock.toLocaleString()}
+              </dd>
+            </dl>
+          </div>
+
+          <div className="ctx-card ctx-card--spend">
+            <div className="btn-row">
+              <span className="badge badge--spend">Round 3 · Official Mainnet RelaySwaps (BNB → USDT)</span>
+              <span className="badge badge--deposit">Local LiFi Decode · 0 RPC Leaks</span>
+            </div>
+            <dl className="kv-list mt-sm">
+              <dt>
+                RelaySwaps ({MAINNET_5OF5_PROOF.relaySwapGrossBnb} → {MAINNET_5OF5_PROOF.relaySwapOutputUsdt})
+              </dt>
+              <dd className="mono">
+                <a
+                  href={`https://bscscan.com/tx/${MAINNET_5OF5_PROOF.relaySwapTxHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {MAINNET_5OF5_PROOF.relaySwapTxHash} ↗
+                </a>
+              </dd>
+              <dt>Contracts</dt>
+              <dd className="mono">
+                RelaySwaps {MAINNET_5OF5_PROOF.relaySwaps.slice(0, 12)}… · LiFi Diamond {MAINNET_5OF5_PROOF.lifiDiamond.slice(0, 12)}…
+              </dd>
+              <dt>Block / Fee / Output</dt>
+              <dd className="mono">
+                blk {MAINNET_5OF5_PROOF.relaySwapBlock.toLocaleString()} · {MAINNET_5OF5_PROOF.relaySwapGasUsed.toLocaleString()} gas · fee{' '}
+                {MAINNET_5OF5_PROOF.relaySwapRelayerFeeBnb} ({MAINNET_5OF5_PROOF.relaySwapRelayerFeeBps} bps ≤ 600 bps) · net {MAINNET_5OF5_PROOF.totalRound3NetCostUsd}
+              </dd>
+            </dl>
+          </div>
         </div>
 
         <div className="grid-2">

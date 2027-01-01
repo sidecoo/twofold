@@ -602,10 +602,66 @@
     "at": "2027-01-01T13:19:11Z"
   },
   {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0xb8c043b6ab956c96b11686530b19f71fbc8cb6645645165755dd8e32057b831e",
+    "what": "Live BSC Mainnet Round 3 (5/5 Full Slam): Ephemeral wallet Keystore.setAuthPolicy on 0xbow BSC Mainnet Keystore 0x6E46...8a71 (block 142,763,180, 272,756 gas)",
+    "at": "2027-01-01T13:55:48Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x6fd6a8f384c923465add458eaaaada3e1f6b59e54ff7a6a53cc9f9590175c2c0",
+    "what": "Live BSC Mainnet Round 3 (5/5 Full Slam): Ephemeral wallet Keystore.setViewingKey on 0xbow BSC Mainnet Keystore 0x6E46...8a71 (block 142,763,185, 50,693 gas)",
+    "at": "2027-01-01T13:55:53Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x47507df967b46ea82c5e00c2ec92b054bda4ff2b25a578b11934f3babdc32b8a",
+    "what": "Live BSC Mainnet Round 3 (5/5 Full Slam): 0xbow Entrypoint.deposit 0.02 BNB into PoolVault 0x0Eb4...97ed (block 142,763,197, 596,676 gas, approved in 0xbow Mainnet ASP setSize=1,990)",
+    "at": "2027-01-01T13:56:05Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a",
+    "what": "Live BSC Mainnet Round 3 (5/5 Full Slam — 4/5 In-Pool Transfer): Relayed Alice -> Bob 0.0169 BNB inside official 0xbow BSC Mainnet PoolVault via v2.fastrelay.xyz (block 142,765,443, 871,972 gas, relayer 0x9e2f...3c07, fee 0.00005445 BNB, 0 targeted shielded-pool RPC leaks; Bob selective-disclosure receipt commitment 0x1dfa...aac1 verified 4/4 ON-CHAIN at timestamp 1798812778 and preloaded in Hero + /verify)",
+    "at": "2027-01-01T14:12:58Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0x937c849871908543b06737679427a9632cda2d933b64fe326bc51a3b95f7b34b",
+    "what": "Live BSC Mainnet Round 3 (5/5 Full Slam): Bob 0-gas coldRegisterAndWithdraw of 0.01681524 BNB via official 0xbow PrivacyPoolRelay 0x01a8...A461 to fresh 0-nonce 0x6Ff5...669a (block 142,765,512, 1,090,394 gas, fee 0.00008392 BNB, shape 1x1, 0 targeted RPC leaks across 131 route entries)",
+    "at": "2027-01-01T14:13:31Z"
+  },
+  {
+    "kind": "tx",
+    "chain": "bsc",
+    "ref": "0xeb2aa0759c9b355b69ee479895155c056cb004f01304f5ce74c0467e26ef479f",
+    "what": "Live BSC Mainnet Round 3 (5/5 Full Slam — 5/5 RelaySwaps): Proof-bound private swap 0.003 BNB (0.002887 BNB net) -> 1.331527 USDT via official 0xbow RelaySwaps 0xd039...60a8 + LiFi Diamond 0x1231...4EaE to fresh 0-nonce 0x527b...b830 (block 142,765,896, 1,046,515 gas, fee 0.000113 BNB = 376 bps <= 600 bps, localDecodedCalls=1, 0 targeted pool RPC leaks across 56 route entries; total Round 3 net cost ~$0.17 USD)",
+    "at": "2027-01-01T14:16:24Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc",
+    "ref": "evidence/mainnet-inpool-transfer.json",
+    "what": "Machine-readable BSC Mainnet Round 3 in-pool private transfer, Bob cold withdrawal, 0-targeted-RPC egress log (131 route entries), and 4/4 on-chain verified Chain-56 selective-disclosure receipt JSON",
+    "at": "2027-01-01T14:13:44Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc",
+    "ref": "evidence/mainnet-relay-swap.json",
+    "what": "Machine-readable BSC Mainnet Round 3 RelaySwaps proof (0.003 BNB -> 1.331527 USDT via LiFi Diamond, 376 bps relayer fee, localDecodedCalls=1, 0 targeted pool RPC leaks across 56 route entries)",
+    "at": "2027-01-01T14:16:24Z"
+  },
+  {
     "kind": "test",
     "chain": "bsc-testnet",
     "ref": "tools/check-readme-evidence-sync.mjs",
-    "what": "All 6 workspaces: 255/255 tests pass (packages/core 62/62, packages/chain-mirror 61/61, services/asp 27/27, packages/nym-transport 72/72, apps/cli 4/4, apps/web 29/29) with CI sync verification against README.md",
-    "at": "2027-01-01T13:25:00Z"
+    "what": "All 6 workspaces: 257/257 tests pass (packages/core 63/63, packages/chain-mirror 61/61, services/asp 27/27, packages/nym-transport 72/72, apps/cli 4/4, apps/web 30/30) with CI sync verification against README.md",
+    "at": "2027-01-01T14:22:00Z"
   }
 ]

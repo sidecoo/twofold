@@ -1,0 +1,221 @@
+{
+  "ok": true,
+  "disclosure": "Deliberately disclosed demonstration evidence containing the Bob note preimage for public /verify verification; do not publish production user receipts.",
+  "executedAt": "2027-01-01T14:13:44.310Z",
+  "chainId": 56,
+  "network": "BNB Smart Chain Mainnet (0xbow Official Pool)",
+  "transportMode": "direct",
+  "nymUsed": false,
+  "preflight": {
+    "mode": "resume-execute",
+    "transportMode": "direct",
+    "scannedAt": "2027-01-01T14:12:27.388Z",
+    "chainId": 56,
+    "headBlock": "142765364",
+    "snapshotBlock": "142765361",
+    "snapshotHasMore": false,
+    "poolStats": {
+      "totalDeposits": 263,
+      "totalWithdrawals": 291,
+      "totalInPoolTransfers": 85,
+      "totalRagequits": 56,
+      "overallKNominal": 263,
+      "overallKEffective": 17,
+      "overallErosionPct": 93.5,
+      "byAsset": [
+        {
+          "symbol": "BNB",
+          "kNominal": 136,
+          "kEffective": 9,
+          "withdrawals": 143,
+          "inPoolTransfers": 72
+        },
+        {
+          "symbol": "ppUSDT",
+          "kNominal": 113,
+          "kEffective": 8,
+          "withdrawals": 141,
+          "inPoolTransfers": 10
+        },
+        {
+          "symbol": "FDUSD",
+          "kNominal": 11,
+          "kEffective": 1,
+          "withdrawals": 6,
+          "inPoolTransfers": 2
+        },
+        {
+          "symbol": "USDT",
+          "kNominal": 2,
+          "kEffective": 1,
+          "withdrawals": 1,
+          "inPoolTransfers": 0
+        },
+        {
+          "symbol": "U",
+          "kNominal": 1,
+          "kEffective": 1,
+          "withdrawals": 0,
+          "inPoolTransfers": 1
+        }
+      ]
+    },
+    "relaySwaps": {
+      "swapsSupported": true,
+      "destinationCallsSupported": true,
+      "relaySwapsAddress": "0xd0395c08DD8eA7671a7A65bDca8E473e8E8260a8",
+      "maxSwapValueBnb": "0.44",
+      "historicalMainnetSwapCount": 58
+    },
+    "nativeEntrypoint": {
+      "enabled": true,
+      "minAmountBnb": "0.02",
+      "vettingFeeBps": "0"
+    },
+    "plannedFlow": {
+      "depositBnb": "0.02",
+      "transferBnb": "0.0169",
+      "withdrawMode": "dynamic-full-balance",
+      "recoverAliceChange": false,
+      "estimatedTransferRelayerFeeBnb": "0.000054450000021",
+      "estimatedBobWithdrawRelayerFeeBnb": "0.000083155",
+      "estimatedAliceChangeWithdrawFeeBnb": "0.00006989",
+      "estimatedFeesAndGasBnb": "0.000178355000021",
+      "estimatedFeesAndGasUsd": 0.0829,
+      "estimatedUnrecoveredPoolBnb": "0.003045549999979",
+      "estimatedUnrecoveredPoolUsd": 1.4162,
+      "estimatedTotalNetCostBnb": "0.003223905",
+      "estimatedTotalNetCostUsd": 1.4991,
+      "maxNetUsd": 2,
+      "withinBudget": true
+    },
+    "walletCheck": {
+      "address": "0xB97f09d492facC18E061884101E2995265af2BAA",
+      "bnb": "0.00145399375",
+      "sufficientForDeposit": true
+    }
+  },
+  "keystoreRegistration": {
+    "alreadyRegistered": false,
+    "txHashes": [
+      "0xb8c043b6ab956c96b11686530b19f71fbc8cb6645645165755dd8e32057b831e",
+      "0x6fd6a8f384c923465add458eaaaada3e1f6b59e54ff7a6a53cc9f9590175c2c0"
+    ]
+  },
+  "deposit": {
+    "txHash": "0x47507df967b46ea82c5e00c2ec92b054bda4ff2b25a578b11934f3babdc32b8a",
+    "commitment": "0x2c13636258f692bbd060db84ce3fd620be1308a8a4cd97f8919daf9a30642a7e",
+    "label": "0x0cf96c2b6a6b16c6d4946d982facb5c986d000d5aaf56454602fb0a18336ae84",
+    "valueWei": "20000000000000000",
+    "aspApprovedSetSize": 1990,
+    "explorerUrl": "https://bscscan.com/tx/0x47507df967b46ea82c5e00c2ec92b054bda4ff2b25a578b11934f3babdc32b8a"
+  },
+  "inPoolTransfer": {
+    "txHash": "0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a",
+    "bobColdAddress": "0x1c85A4a158BD78caDa5441b2485beC01a669A5c9",
+    "amountWei": "16900000000000000",
+    "relayerFeeWei": "54450000021000",
+    "bobDiscoveredCommitment": "0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1",
+    "explorerUrl": "https://bscscan.com/tx/0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a"
+  },
+  "coldRegisterAndWithdraw": {
+    "txHash": "0x937c849871908543b06737679427a9632cda2d933b64fe326bc51a3b95f7b34b",
+    "recipient": "0x6Ff5ddD1794DA5384fD2Dd1412a9Ab2f9bAE669a",
+    "amountWei": "16815244840000000",
+    "relayerFeeWei": "83915244840000",
+    "shape": {
+      "at": "2027-01-01T14:13:31.260Z",
+      "kind": "cold-register-withdraw",
+      "inputs": 1,
+      "outputs": 1,
+      "shape": "1x1",
+      "distinctLabels": 1,
+      "txHash": "0x937c849871908543b06737679427a9632cda2d933b64fe326bc51a3b95f7b34b"
+    },
+    "remainingBobPoolWei": "839915160000",
+    "explorerUrl": "https://bscscan.com/tx/0x937c849871908543b06737679427a9632cda2d933b64fe326bc51a3b95f7b34b"
+  },
+  "aliceChangeRecovery": {
+    "skipped": true,
+    "reason": "skip-alice-change flag set",
+    "remainingAlicePoolWei": "unknown"
+  },
+  "egressSummary": {
+    "transportMode": "direct",
+    "targetedPoolRpcLeaks": 0,
+    "totalRouteEntries": 131,
+    "depositRouteEntries": 0,
+    "bobPrepRouteEntries": 0,
+    "spendRouteEntries": 55,
+    "bobWithdrawRouteEntries": 76,
+    "aliceChangeRouteEntries": 0
+  },
+  "receipt": {
+    "type": "privacy-pools-v2-payment-receipt",
+    "version": "1",
+    "pool": {
+      "chainId": 56,
+      "poolAddress": "0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed",
+      "tokenId": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+    },
+    "payment": {
+      "toRecipientWallet": "0x1c85A4a158BD78caDa5441b2485beC01a669A5c9",
+      "amount": "0x000000000000000000000000000000000000000000000000003c0a75e0b44000",
+      "amountFormatted": "0.0169 BNB",
+      "txHash": "0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a",
+      "explorerUrl": "https://bscscan.com/tx/0x666410b8b4f31abe2c64f4bbe08169a0f55d3395aa18b6a813746a727097ae3a",
+      "memo": "Twofold Chain-56 In-Pool Private Transfer (Alice -> Bob)"
+    },
+    "note": {
+      "commitment": "0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1",
+      "value": "0x000000000000000000000000000000000000000000000000003c0a75e0b44000",
+      "tokenId": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+      "label": "0x0cf96c2b6a6b16c6d4946d982facb5c986d000d5aaf56454602fb0a18336ae84",
+      "ownerAddress": "0x1c85A4a158BD78caDa5441b2485beC01a669A5c9",
+      "noteSecret": "0x202f25f7ea95bf440349b74b93dc8cdce75b7cd685ac350a2cddda6ef9bc5b8e",
+      "noteAddressHash": "0x16b3163402cc3b7b45db05d402353d6eb8aa3a50de3c2fdae8f56f1ca17b9893"
+    },
+    "verification": {
+      "commitmentFormula": [
+        "noteAddressHash = Poseidon(note.ownerAddress, note.noteSecret)",
+        "precommitment   = Poseidon(noteAddressHash, note.tokenId, note.value, 0x0)",
+        "commitment      = Poseidon(precommitment, note.label)"
+      ],
+      "onChainCheck": "Verified locally against mirrored PoolVault state-tree commitments (0 targeted RPC calls)"
+    }
+  },
+  "receiptVerification": {
+    "valid": true,
+    "computedNoteAddressHash": "0x16b3163402cc3b7b45db05d402353d6eb8aa3a50de3c2fdae8f56f1ca17b9893",
+    "computedPrecommitment": "0x0e44d431246a56326295fc0053bf70408cf82ef09b8c208ad6780c7137fe51dd",
+    "computedCommitment": "0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1",
+    "commitmentTimestamp": "1798812778",
+    "targetedRpcCalls": 0,
+    "steps": [
+      {
+        "step": 1,
+        "name": "Receipt Schema & Field Consistency",
+        "ok": true,
+        "detail": "Valid privacy-pools-v2-payment-receipt v1 on chain 56"
+      },
+      {
+        "step": 2,
+        "name": "Local Poseidon(ownerAddress, noteSecret) -> noteAddressHash",
+        "ok": true,
+        "detail": "Matched 0x16b3163402cc3b7b45db05d402353d6eb8aa3a50de3c2fdae8f56f1ca17b9893"
+      },
+      {
+        "step": 3,
+        "name": "Local Poseidon(precommitment, label) -> commitment",
+        "ok": true,
+        "detail": "Matched 0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1"
+      },
+      {
+        "step": 4,
+        "name": "Mirrored State-Tree Commitment Inclusion (0 RPC Leaks)",
+        "ok": true,
+        "detail": "Present in mirrored PoolVault state tree (timestamp 1798812778, 0 targeted RPC calls)"
+      }
+    ]
+  }
+}

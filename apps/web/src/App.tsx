@@ -170,7 +170,7 @@ export function App({ sessionFactory }: AppProps = {}) {
               className="badge badge--mainnet badge-link"
               onClick={() => setSection('audit-evidence')}
             >
-              8 Verified BSC Mainnet Txs ↗
+              Mainnet 5/5 · 14 Verified Txs ↗
             </button>
           </div>
         )}
