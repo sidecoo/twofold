@@ -661,7 +661,7 @@
     "kind": "test",
     "chain": "bsc-testnet",
     "ref": "tools/check-readme-evidence-sync.mjs",
-    "what": "All 6 workspaces: 257/257 tests pass (packages/core 63/63, packages/chain-mirror 61/61, services/asp 27/27, packages/nym-transport 72/72, apps/cli 4/4, apps/web 30/30) with CI sync verification against README.md",
-    "at": "2027-01-01T14:22:00Z"
+    "what": "All 6 workspaces: 259/259 tests pass (packages/core 63/63, packages/chain-mirror 61/61, services/asp 27/27, packages/nym-transport 72/72, apps/cli 4/4, apps/web 32/32) with CI sync verification against README.md",
+    "at": "2027-01-02T09:50:00Z"
   }
 ]

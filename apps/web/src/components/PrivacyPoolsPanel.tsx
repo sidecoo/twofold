@@ -54,12 +54,14 @@ import {
   connectMetaMaskBrowserSession,
   fetchLiveAspLeaves,
   fetchLiveAspStatus,
+  fetchLiveFaucetCapacity,
   fetchLiveRelayerStatus,
   initEphemeralBrowserSession,
   readPublicWalletBalances,
   waitForTxReceipt,
   type BrowserWalletSession,
   type LiveAspStatus,
+  type LiveFaucetCapacity,
   type LiveRelayerStatus,
 } from '../lib/live-wallet.ts';
 import {
@@ -103,6 +105,7 @@ interface PrivacyPoolsPanelProps {
   onSwitchContext: (next: 'deposit' | 'spend') => void;
   onExportReceipt: (receipt: PaymentReceiptV1) => void;
   onOpenVerify?: () => void;
+  onOpenMainnetProofs?: () => void;
   onOpenAuditEvidence?: () => void;
   onSelectMode?: (mode: OperatingMode) => void;
   onLiveRequestsChange?: (count: number) => void;
@@ -230,6 +233,7 @@ export function PrivacyPoolsPanel({
   onSwitchContext,
   onExportReceipt,
   onOpenVerify,
+  onOpenMainnetProofs,
   onOpenAuditEvidence,
   onSelectMode,
   onLiveRequestsChange,
@@ -269,6 +273,8 @@ export function PrivacyPoolsPanel({
   });
   const [aspStatus, setAspStatus] = useState<LiveAspStatus | null>(null);
   const [relayerStatus, setRelayerStatus] = useState<LiveRelayerStatus | null>(null);
+  const [faucetCapacity, setFaucetCapacity] = useState<LiveFaucetCapacity | null>(null);
+  const [faucetCapacityBusy, setFaucetCapacityBusy] = useState(false);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
   const [faucetBusy, setFaucetBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -358,20 +364,29 @@ export function PrivacyPoolsPanel({
       setSwapAmount('0.0026');
       setWithdrawAmount('0.0026');
       setTransferRecipient(CHAIN97_REGISTERED_RECIPIENT);
-      void Promise.all([
-        fetchLiveAspStatus().then((res) => {
-          if (!cancelled) setAspStatus(res);
-        }),
-        fetchLiveRelayerStatus(DEFAULT_TESTNET_PROFILE.relayerUrl, 97, {
-          onRateLimitRetry: (sec) => {
-            if (!cancelled) {
-              setWalletNotice(`Relayer busy — retrying automatically in ${sec}s…`);
-            }
-          },
-        }).then((res) => {
-          if (!cancelled) setRelayerStatus(res);
-        }),
-      ]);
+      setFaucetCapacityBusy(true);
+      const aspPromise = fetchLiveAspStatus().then((res) => {
+        if (!cancelled) setAspStatus(res);
+        return res;
+      });
+      const relPromise = fetchLiveRelayerStatus(DEFAULT_TESTNET_PROFILE.relayerUrl, 97, {
+        onRateLimitRetry: (sec) => {
+          if (!cancelled) {
+            setWalletNotice(`Relayer busy — retrying automatically in ${sec}s…`);
+          }
+        },
+      }).then((res) => {
+        if (!cancelled) setRelayerStatus(res);
+        return res;
+      });
+      void Promise.all([aspPromise, relPromise]).then(async ([aspRes, relRes]) => {
+        if (cancelled) return;
+        const cap = await fetchLiveFaucetCapacity(aspRes, relRes);
+        if (!cancelled) {
+          setFaucetCapacity(cap);
+          setFaucetCapacityBusy(false);
+        }
+      });
     } else if (mode === 'bsc-mainnet-live') {
       setWalletChainId(56);
       setDepositAmount('0.02');
@@ -525,6 +540,22 @@ export function PrivacyPoolsPanel({
     }
   };
 
+  const handleRefreshFaucetCapacity = async () => {
+    setFaucetCapacityBusy(true);
+    try {
+      const [aspRes, relRes] = await Promise.all([
+        fetchLiveAspStatus(),
+        fetchLiveRelayerStatus(DEFAULT_TESTNET_PROFILE.relayerUrl, 97, { bypassCache: true }),
+      ]);
+      setAspStatus(aspRes);
+      setRelayerStatus(relRes);
+      const cap = await fetchLiveFaucetCapacity(aspRes, relRes);
+      setFaucetCapacity(cap);
+    } finally {
+      setFaucetCapacityBusy(false);
+    }
+  };
+
   const handleClaimFaucet = async () => {
     if (!walletAddress) return;
     setFaucetBusy(true);
@@ -544,8 +575,10 @@ export function PrivacyPoolsPanel({
         setWalletNotice(
           `Confirmed! Received ${dripBnb} tBNB on Chain 97 (tx ${res.txHash}). Ready to shield 0.004 tBNB.`,
         );
+        void handleRefreshFaucetCapacity();
       } else {
         setWalletNotice(`Faucet unavailable: ${res.error ?? 'Unknown error'}`);
+        void handleRefreshFaucetCapacity();
       }
     } finally {
       setFaucetBusy(false);
@@ -584,8 +617,10 @@ export function PrivacyPoolsPanel({
       });
       setAbResult(res);
       onLiveRequestsChange?.(res.totalMirrorRequests);
+      void handleRefreshFaucetCapacity();
     } catch (err) {
       setAbError(err instanceof Error ? err.message : String(err));
+      void handleRefreshFaucetCapacity();
     } finally {
       setAbRunning(false);
     }
@@ -1537,19 +1572,89 @@ export function PrivacyPoolsPanel({
   const maxShapeCount = Math.max(1, ...shapeEntries.map(([, c]) => c));
   const minSpendInput = mode === 'bsc-mainnet-live' ? '0.001' : '0.0002';
 
+  const jumpToWalletFlow = (tab: FlowTabId, preset?: 'yield') => {
+    if (preset === 'yield') {
+      applyYieldPreset();
+      return;
+    }
+    setActiveTab(tab);
+    void focusWalletPanelAfterScroll(tab);
+  };
+
   return (
     <div className="tabpanel-inner">
-      {/* 15-Second Productized Consumer Hero + 1-Click Live Alice -> Bob Flow */}
+      {/* Layer 1: 15-Second Plain-English Consumer Hero + Live Testnet Faucet Capacity Readout */}
       <section className="panel hero-panel" aria-labelledby="hero-heading">
         <div className="hero-top">
           <div>
+            <div className="hero-eyebrow" aria-label="Core privacy guarantees">
+              <span className="badge badge--deposit">0xbow Privacy Pools v2 · BNB Chain</span>
+              <span className="badge badge--neutral">0 Targeted Shielded-Pool RPCs</span>
+              <span className="badge badge--neutral">Nym Mixnet IP Isolation (CLI)</span>
+              <span className="badge badge--mainnet">5/5 Mainnet Verified · 3 Upstream 0xbow PRs</span>
+            </div>
             <h2 id="hero-heading" className="hero-title">
               Private payments on BNB Chain. Prove only what you choose.
             </h2>
-            <p className="panel-subtitle">
-              Pay anyone inside Privacy Pools v2, swap or earn Aave v3 <code>ppUSDT</code> yield, and share a single-payment receipt in <code>/verify</code> without revealing your wallet — with <strong>0 targeted shielded-pool RPC reads</strong>.
+            <p className="panel-subtitle hero-lead">
+              One non-custodial wallet to deposit, pay privately, withdraw with zero gas, swap via <code>RelaySwaps</code>, and earn Aave v3 <code>ppUSDT</code> yield — while proving a single payment in <code>/verify</code> without exposing your wallet.
             </p>
           </div>
+
+          {/* 5 Plain-English Capabilities: What One Wallet Can Do Privately */}
+          <div className="hero-capabilities" data-testid="hero-capabilities" aria-label="What one wallet can do privately">
+            <button
+              type="button"
+              className="hero-cap-card"
+              onClick={() => jumpToWalletFlow('deposit')}
+            >
+              <span className="hero-cap-title">1. Shielded Deposit</span>
+              <span className="hero-cap-desc">
+                Move BNB or USDT into a shared Privacy Pool with a local Groth16 proof.
+              </span>
+            </button>
+            <button
+              type="button"
+              className="hero-cap-card"
+              onClick={() => jumpToWalletFlow('send')}
+            >
+              <span className="hero-cap-title">2. Private In-Pool Transfer</span>
+              <span className="hero-cap-desc">
+                Pay anyone inside the pool and share a single-payment <code>/verify</code> receipt.
+              </span>
+            </button>
+            <button
+              type="button"
+              className="hero-cap-card"
+              onClick={() => jumpToWalletFlow('withdraw')}
+            >
+              <span className="hero-cap-title">3. 0-Gas Cold Withdrawal</span>
+              <span className="hero-cap-desc">
+                Claim to a fresh 0-nonce address via relayer so the recipient spends zero gas.
+              </span>
+            </button>
+            <button
+              type="button"
+              className="hero-cap-card"
+              onClick={() => jumpToWalletFlow('swap')}
+            >
+              <span className="hero-cap-title">4. Private Swap (RelaySwaps)</span>
+              <span className="hero-cap-desc">
+                Swap shielded funds into USDT on-chain without linking back to your deposit.
+              </span>
+            </button>
+            <button
+              type="button"
+              className="hero-cap-card"
+              onClick={() => jumpToWalletFlow('swap', 'yield')}
+            >
+              <span className="hero-cap-title">5. Aave v3 Private Yield</span>
+              <span className="hero-cap-desc">
+                Earn shielded <code>ppUSDT</code> yield while keeping your position unlinkable.
+              </span>
+            </button>
+          </div>
+
           <div className="btn-row">
             <button
               type="button"
@@ -1567,7 +1672,80 @@ export function PrivacyPoolsPanel({
             <button type="button" className="btn" onClick={applyYieldPreset}>
               1-Click: Spend ppUSDT Yield
             </button>
+            <button
+              type="button"
+              className="btn"
+              data-testid="hero-verify-mainnet-btn"
+              onClick={() => onExportReceipt(PRELOADED_LIVE_MAINNET_RECEIPT)}
+            >
+              Verify Mainnet Receipt (4/4) ↗
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => (onOpenMainnetProofs ?? onOpenAuditEvidence)?.()}
+            >
+              5/5 Mainnet Proof &amp; 3 PRs ↗
+            </button>
           </div>
+
+          {/* Honest Live Chain-97 Testnet Faucet Capacity Readout */}
+          {mode === 'bsc-testnet-live' && (
+            <div
+              className={`faucet-capacity faucet-capacity--${faucetCapacity?.state ?? 'checking'}`}
+              data-testid="faucet-capacity-banner"
+              role="status"
+            >
+              <div className="faucet-capacity-head">
+                <div className="btn-row">
+                  <span
+                    className={`badge ${
+                      faucetCapacity?.state === 'healthy'
+                        ? 'badge--deposit'
+                        : faucetCapacity?.state === 'empty' || faucetCapacity?.state === 'disabled'
+                          ? 'badge--danger'
+                          : 'badge--spend'
+                    }`}
+                    data-testid="faucet-capacity-badge"
+                  >
+                    {faucetCapacityBusy && !faucetCapacity
+                      ? 'Checking Live Chain-97 Faucet Balance…'
+                      : faucetCapacity?.state === 'healthy'
+                        ? `Live Testnet Faucet Ready · ~${faucetCapacity.supportedRuns} Sponsored Runs`
+                        : faucetCapacity?.state === 'low'
+                          ? `Low Testnet Faucet Capacity · ~${faucetCapacity.supportedRuns} Run${faucetCapacity.supportedRuns === 1 ? '' : 's'} Left`
+                          : faucetCapacity?.state === 'empty'
+                            ? 'Degraded · Testnet Faucet Empty (0 Sponsored Runs)'
+                            : faucetCapacity?.state === 'disabled'
+                              ? 'Degraded · Testnet Faucet Disabled (0 Sponsored Runs)'
+                              : 'Degraded · Testnet Faucet RPC Unverified'}
+                  </span>
+                  {faucetCapacity && faucetCapacity.faucetBalanceWei !== null && (
+                    <span className="field-hint mono" data-testid="faucet-balance-readout">
+                      Faucet {Number(formatEther(faucetCapacity.faucetBalanceWei)).toFixed(4)} tBNB (
+                      {Number(formatEther(faucetCapacity.dripWei)).toFixed(3)} tBNB/run)
+                      {faucetCapacity.relayerBalanceWei !== null
+                        ? ` · Relayer ${Number(formatEther(faucetCapacity.relayerBalanceWei)).toFixed(4)} tBNB`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--compact"
+                  disabled={faucetCapacityBusy}
+                  onClick={() => void handleRefreshFaucetCapacity()}
+                >
+                  {faucetCapacityBusy ? 'Checking…' : 'Refresh Capacity'}
+                </button>
+              </div>
+              <p className="faucet-capacity-note" data-testid="faucet-capacity-notice">
+                {faucetCapacity
+                  ? faucetCapacity.notice
+                  : 'Querying live Chain-97 faucet & relayer tBNB balances before estimating sponsored test runs (0 user RPC reads).'}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Live Alice -> Bob Step-by-Step Progress & Side-by-Side Comparison */}
@@ -1701,94 +1879,95 @@ export function PrivacyPoolsPanel({
           </div>
         )}
 
-        {/* Hero Dual-View Mainnet Receipt: Two Views of One Live BSC Mainnet Payment */}
-        <div className="dual-view-section" data-testid="hero-dual-view-mainnet">
-          <div className="dual-view-header">
-            <h3 className="dual-view-title">Two Views of One Live BSC Mainnet Payment</h3>
-            <span className="badge badge--mainnet">
-              BSC Mainnet 5/5 · Block {MAINNET_5OF5_PROOF.transferBlock.toLocaleString()} · 0 Targeted Pool RPC
+        {/* Layer 2 (Collapsible): Two Views of One Live BSC Mainnet Payment */}
+        <details className="disclosure-card mt-sm" data-testid="hero-dual-view-mainnet">
+          <summary>
+            <span>
+              Two Views of One Live BSC Mainnet Payment · <strong className="mono">{MAINNET_5OF5_PROOF.transferAmountBnb}</strong> · Block{' '}
+              <span className="mono">{MAINNET_5OF5_PROOF.transferBlock.toLocaleString()}</span> · 4/4 Verified On-Chain
             </span>
-          </div>
-          <div className="dual-view-grid">
-            <article className="dual-view-card dual-view-card--observer" aria-label="What BscScan sees on BSC Mainnet">
-              <header>
-                <span className="badge badge--neutral">What BscScan Sees (Public Observer)</span>
-                <span className="field-hint mono">Chain 56 · Relayed</span>
-              </header>
-              <dl className="kv-list">
-                <dt>Mainnet Tx</dt>
-                <dd className="mono">
+          </summary>
+          <div className="disclosure-body">
+            <div className="dual-view-grid">
+              <article className="dual-view-card dual-view-card--observer" aria-label="What BscScan sees on BSC Mainnet">
+                <header>
+                  <span className="badge badge--neutral">What BscScan Sees (Public Observer)</span>
+                  <span className="field-hint mono">Chain 56 · Relayed</span>
+                </header>
+                <dl className="kv-list">
+                  <dt>Mainnet Tx</dt>
+                  <dd className="mono">
+                    <a
+                      href={PRELOADED_LIVE_MAINNET_RECEIPT.payment.explorerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {MAINNET_5OF5_PROOF.transferTxHash.slice(0, 16)}…{MAINNET_5OF5_PROOF.transferTxHash.slice(-6)} ↗
+                    </a>
+                  </dd>
+                  <dt>tx.from (Gas Payer)</dt>
+                  <dd className="mono">
+                    {MAINNET_5OF5_PROOF.relayerSender.slice(0, 12)}…{MAINNET_5OF5_PROOF.relayerSender.slice(-4)} (0xbow Relayer)
+                  </dd>
+                  <dt>Shielded Commitment</dt>
+                  <dd className="mono">
+                    {MAINNET_5OF5_PROOF.transferCommitment.slice(0, 18)}…{MAINNET_5OF5_PROOF.transferCommitment.slice(-6)}
+                  </dd>
+                  <dt>Alice / Bob / Amount</dt>
+                  <dd>
+                    <strong>Zero link to Alice or Bob</strong> — amount hidden (only{' '}
+                    <span className="mono">{MAINNET_5OF5_PROOF.transferRelayerFeeBnb}</span> relayer fee visible)
+                  </dd>
+                </dl>
+                <footer>
                   <a
                     href={PRELOADED_LIVE_MAINNET_RECEIPT.payment.explorerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    className="btn"
                   >
-                    {MAINNET_5OF5_PROOF.transferTxHash.slice(0, 16)}…{MAINNET_5OF5_PROOF.transferTxHash.slice(-6)} ↗
+                    Inspect Raw Tx on BscScan ↗
                   </a>
-                </dd>
-                <dt>tx.from (Gas Payer)</dt>
-                <dd className="mono">
-                  {MAINNET_5OF5_PROOF.relayerSender.slice(0, 12)}…{MAINNET_5OF5_PROOF.relayerSender.slice(-4)} (0xbow Relayer)
-                </dd>
-                <dt>Shielded Commitment</dt>
-                <dd className="mono">
-                  {MAINNET_5OF5_PROOF.transferCommitment.slice(0, 18)}…{MAINNET_5OF5_PROOF.transferCommitment.slice(-6)}
-                </dd>
-                <dt>Alice / Bob / Amount</dt>
-                <dd>
-                  <strong>Zero link to Alice or Bob</strong> — amount hidden (only{' '}
-                  <span className="mono">{MAINNET_5OF5_PROOF.transferRelayerFeeBnb}</span> relayer fee visible)
-                </dd>
-              </dl>
-              <footer>
-                <a
-                  href={PRELOADED_LIVE_MAINNET_RECEIPT.payment.explorerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn"
-                >
-                  Inspect Raw Tx on BscScan ↗
-                </a>
-              </footer>
-            </article>
+                </footer>
+              </article>
 
-            <article className="dual-view-card dual-view-card--auditor" aria-label="What the selective-disclosure receipt reveals">
-              <header>
-                <span className="badge badge--deposit">Selective-Disclosure Receipt (Auditor)</span>
-                <span className="badge badge--deposit">4/4 Verified On-Chain</span>
-              </header>
-              <dl className="kv-list">
-                <dt>Verified Amount</dt>
-                <dd className="mono">
-                  <strong>{MAINNET_5OF5_PROOF.transferAmountBnb}</strong> · Official PoolVault <code>0x0Eb4…97ed</code>
-                </dd>
-                <dt>Recipient / Block</dt>
-                <dd className="mono">
-                  {MAINNET_5OF5_PROOF.transferRecipient.slice(0, 12)}…{MAINNET_5OF5_PROOF.transferRecipient.slice(-4)} · blk{' '}
-                  {MAINNET_5OF5_PROOF.transferBlock.toLocaleString()} ({MAINNET_5OF5_PROOF.transferTimestampIso})
-                </dd>
-                <dt>Poseidon Preimage</dt>
-                <dd>
-                  Recomputes exact on-chain commitment locally · <strong>0 viewing keys shared</strong>
-                </dd>
-                <dt>RPC Privacy</dt>
-                <dd>
-                  <strong>0 targeted pool reads</strong> (verified against live 0xbow bulk EventSnapshot)
-                </dd>
-              </dl>
-              <footer>
-                <button
-                  type="button"
-                  className="btn btn--deposit"
-                  data-testid="hero-verify-mainnet-btn"
-                  onClick={() => onExportReceipt(PRELOADED_LIVE_MAINNET_RECEIPT)}
-                >
-                  Verify This BSC Mainnet Receipt in /verify (4/4) ↗
-                </button>
-              </footer>
-            </article>
+              <article className="dual-view-card dual-view-card--auditor" aria-label="What the selective-disclosure receipt reveals">
+                <header>
+                  <span className="badge badge--deposit">Selective-Disclosure Receipt (Auditor)</span>
+                  <span className="badge badge--deposit">4/4 Verified On-Chain</span>
+                </header>
+                <dl className="kv-list">
+                  <dt>Verified Amount</dt>
+                  <dd className="mono">
+                    <strong>{MAINNET_5OF5_PROOF.transferAmountBnb}</strong> · Official PoolVault <code>0x0Eb4…97ed</code>
+                  </dd>
+                  <dt>Recipient / Block</dt>
+                  <dd className="mono">
+                    {MAINNET_5OF5_PROOF.transferRecipient.slice(0, 12)}…{MAINNET_5OF5_PROOF.transferRecipient.slice(-4)} · blk{' '}
+                    {MAINNET_5OF5_PROOF.transferBlock.toLocaleString()} ({MAINNET_5OF5_PROOF.transferTimestampIso})
+                  </dd>
+                  <dt>Poseidon Preimage</dt>
+                  <dd>
+                    Recomputes exact on-chain commitment locally · <strong>0 viewing keys shared</strong>
+                  </dd>
+                  <dt>RPC Privacy</dt>
+                  <dd>
+                    <strong>0 targeted pool reads</strong> (verified against live 0xbow bulk EventSnapshot)
+                  </dd>
+                </dl>
+                <footer>
+                  <button
+                    type="button"
+                    className="btn btn--deposit"
+                    onClick={() => onExportReceipt(PRELOADED_LIVE_MAINNET_RECEIPT)}
+                  >
+                    Verify This BSC Mainnet Receipt in /verify (4/4) ↗
+                  </button>
+                </footer>
+              </article>
+            </div>
           </div>
-        </div>
+        </details>
 
         {/* For Privacy Pools Judges (Collapsed by Default to One Crisp Line) */}
         <details className="disclosure-card mt-sm" data-testid="judge-proof-map">
@@ -1886,14 +2065,6 @@ export function PrivacyPoolsPanel({
           </div>
         </details>
       </section>
-
-      {/* Dec 31, 2026 @0xbowio BN254 / PQAI Security Posture & Privacy Pools v2 Oxide Readiness */}
-      <PqaiOxidePosturePanel
-        liveCheckOnMount={mode !== 'fork-evidence'}
-        onOpenWithdrawExit={handleOpenWithdrawExit}
-        onOpenMainnetWatch={onOpenAuditEvidence}
-        onOpenForgeLab={onOpenVerify}
-      />
 
       {/* Main Interactive Privacy Pools v2 Wallet Panel */}
       <section ref={walletPanelRef} className="panel" aria-labelledby="pp-panel-heading">
@@ -3600,6 +3771,14 @@ export function PrivacyPoolsPanel({
           </div>
         </div>
       </section>
+
+      {/* Layer 2: Dec 31, 2026 @0xbowio BN254 / PQAI Security Posture & Privacy Pools v2 Oxide Readiness */}
+      <PqaiOxidePosturePanel
+        liveCheckOnMount={mode !== 'fork-evidence'}
+        onOpenWithdrawExit={handleOpenWithdrawExit}
+        onOpenMainnetWatch={onOpenAuditEvidence}
+        onOpenForgeLab={onOpenVerify}
+      />
     </div>
   );
 }

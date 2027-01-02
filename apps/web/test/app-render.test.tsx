@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import { ReceiptAuditorPanel } from '../src/components/ReceiptAuditorPanel.tsx';
 import { exportPaymentReceipt, NATIVE_ASSET_ADDRESS } from '../src/lib/core-bridge.ts';
-import { clearLiveRelayerStatusCache, fetchLiveRelayerStatus } from '../src/lib/live-wallet.ts';
+import {
+  clearLiveRelayerStatusCache,
+  computeFaucetCapacity,
+  fetchLiveFaucetCapacity,
+  fetchLiveRelayerStatus,
+  type LiveAspStatus,
+} from '../src/lib/live-wallet.ts';
 
 // Enable React 19 act environment for jsdom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -796,6 +802,171 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       expect(container.textContent).toContain('0.0169 BNB');
       expect(container.textContent).toContain('0x1dfa5d4b0948c02059343ecc90d16eaf6b747cbaa6203251aebe101d54c3aac1');
       expect(seenRpcMethods).not.toContain('eth_call');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('Plain-English Hero renders 5 private capabilities above the fold, collapses Layer-2 Mainnet Dual-View, and displays live Chain-97 faucet capacity readout', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          id?: number;
+          method?: string;
+          params?: [string, string];
+        };
+        if (body.method === 'eth_getBalance') {
+          const addr = (body.params?.[0] ?? '').toLowerCase();
+          // Faucet: 0.057873 tBNB (~11 runs); Relayer: 0.018208 tBNB
+          const hex =
+            addr === '0x29ff2fcc35168871995a8d09e4a01bb1746a48c4'
+              ? '0xcd9ae574074800'
+              : '0x40b0e7d6209111';
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: hex }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: '0x0' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            published: { leaves: 7 },
+            faucet: {
+              enabled: true,
+              faucetAddress: '0x29Ff2FCc35168871995A8D09E4a01Bb1746A48c4',
+              dripWei: '5000000000000000',
+              dailyMaxWei: '200000000000000000',
+              remainingDailyWei: '200000000000000000',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/rules')) {
+        return new Response(
+          JSON.stringify({ batch: { intervalSeconds: 120, label: 'Testnet fast batches (2 min)' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/v1/details/evm/97')) {
+        return new Response(
+          JSON.stringify({
+            relayerAddress: '0xf9fEB8c612428a989bd67E4ed19beca3D01DD51c',
+            feeBPS: 10,
+            flatFeeWei: '21000',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ leaves: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      clearLiveRelayerStatusCache();
+      const container = mountApp();
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 100));
+      });
+
+      const caps = container.querySelector('[data-testid="hero-capabilities"]');
+      expect(caps).toBeTruthy();
+      expect(caps!.textContent).toContain('1. Shielded Deposit');
+      expect(caps!.textContent).toContain('2. Private In-Pool Transfer');
+      expect(caps!.textContent).toContain('3. 0-Gas Cold Withdrawal');
+      expect(caps!.textContent).toContain('4. Private Swap (RelaySwaps)');
+      expect(caps!.textContent).toContain('5. Aave v3 Private Yield');
+
+      // Dense dual-view receipt stays collapsed in Layer 2 by default
+      const dualView = container.querySelector('[data-testid="hero-dual-view-mainnet"]') as HTMLDetailsElement | null;
+      expect(dualView).toBeTruthy();
+      expect(dualView!.open).toBe(false);
+
+      // Live Chain-97 faucet capacity readout matches live balances (~11 sponsored runs)
+      const capBadge = container.querySelector('[data-testid="faucet-capacity-badge"]');
+      const capBalance = container.querySelector('[data-testid="faucet-balance-readout"]');
+      expect(capBadge?.textContent).toContain('Live Testnet Faucet Ready · ~11 Sponsored Runs');
+      expect(capBalance?.textContent).toContain('0.0579 tBNB');
+      expect(capBalance?.textContent).toContain('0.0182 tBNB');
+    } finally {
+      clearLiveRelayerStatusCache();
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('computeFaucetCapacity & fetchLiveFaucetCapacity fail closed on low, empty, disabled, and RPC-unavailable states', async () => {
+    const onlineAsp: LiveAspStatus = {
+      online: true,
+      root: '0x1',
+      leafCount: 7,
+      leaves: [],
+      pendingCount: 0,
+      nextBatchAt: null,
+      batchHoursUtc: [0, 6, 12, 18],
+      batchIntervalSeconds: 120,
+      batchLabel: 'Testnet fast batches (2 min)',
+      faucetEnabled: true,
+      faucetAddress: '0x29Ff2FCc35168871995A8D09E4a01Bb1746A48c4',
+      faucetDripWei: '5000000000000000',
+      faucetDailyMaxWei: '200000000000000000',
+      faucetRemainingDailyWei: '200000000000000000',
+    };
+
+    const healthy = computeFaucetCapacity({
+      aspStatus: onlineAsp,
+      faucetBalanceWei: 57_873_393_800_000_000n,
+      relayerBalanceWei: 18_208_164_870_454_289n,
+    });
+    expect(healthy.state).toBe('healthy');
+    expect(healthy.supportedRuns).toBe(11);
+
+    const low = computeFaucetCapacity({
+      aspStatus: onlineAsp,
+      faucetBalanceWei: 12_000_000_000_000_000n, // ~2 runs
+      relayerBalanceWei: 10_000_000_000_000_000n,
+    });
+    expect(low.state).toBe('low');
+    expect(low.supportedRuns).toBe(2);
+
+    const empty = computeFaucetCapacity({
+      aspStatus: onlineAsp,
+      faucetBalanceWei: 4_000_000_000_000_000n, // below 0.0051 tBNB floor -> 0 runs!
+      relayerBalanceWei: 10_000_000_000_000_000n,
+    });
+    expect(empty.state).toBe('empty');
+    expect(empty.supportedRuns).toBe(0);
+    expect(empty.notice).toContain('0 sponsored runs available');
+
+    const disabled = computeFaucetCapacity({
+      aspStatus: { ...onlineAsp, faucetEnabled: false },
+      faucetBalanceWei: 100_000_000_000_000_000n,
+      relayerBalanceWei: 10_000_000_000_000_000n,
+    });
+    expect(disabled.state).toBe('disabled');
+    expect(disabled.supportedRuns).toBe(0);
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error('RPC network unreachable');
+    }) as unknown as typeof fetch;
+    try {
+      const failed = await fetchLiveFaucetCapacity(onlineAsp, null, {
+        rpcUrls: ['https://bsc-testnet-rpc.publicnode.com'],
+      });
+      expect(failed.state).toBe('rpc_unavailable');
+      expect(failed.supportedRuns).toBeNull();
+      expect(failed.notice).toContain('could not be verified');
     } finally {
       globalThis.fetch = origFetch;
     }

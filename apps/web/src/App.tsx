@@ -206,6 +206,10 @@ export function App({ sessionFactory }: AppProps = {}) {
             onSwitchContext={handleSwitchContext}
             onExportReceipt={handleExportReceipt}
             onOpenVerify={() => setSection('verify')}
+            onOpenMainnetProofs={() => {
+              setProofsTab('proofs-k-eff');
+              setSection('audit-evidence');
+            }}
             onOpenAuditEvidence={() => {
               setProofsTab('oxide-ethbeat');
               setSection('audit-evidence');

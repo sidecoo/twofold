@@ -1528,10 +1528,119 @@ a.badge {
 
 .hero-title {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--fg-primary);
+}
+
+.hero-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.hero-lead {
+  max-width: 78ch;
+  margin-top: 0.35rem;
+  font-size: 0.94rem;
+  color: var(--fg-secondary);
+}
+
+.hero-capabilities {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.hero-cap-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  text-align: left;
+  padding: 0.72rem 0.82rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.hero-cap-card:hover {
+  border-color: var(--ctx-deposit-border);
+  background: var(--bg-elevated);
+}
+
+.hero-cap-title {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--fg-primary);
+}
+
+.hero-cap-desc {
+  font-size: 0.76rem;
+  line-height: 1.42;
+  color: var(--fg-secondary);
+}
+
+.faucet-capacity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-inset);
+}
+
+.faucet-capacity--healthy {
+  border-color: var(--ctx-deposit-border);
+  background: linear-gradient(90deg, var(--ctx-deposit-soft), var(--bg-inset) 55%);
+}
+
+.faucet-capacity--low,
+.faucet-capacity--rpc_unavailable,
+.faucet-capacity--checking {
+  border-color: var(--ctx-spend-border);
+  background: linear-gradient(90deg, var(--ctx-spend-soft), var(--bg-inset) 55%);
+}
+
+.faucet-capacity--empty,
+.faucet-capacity--disabled {
+  border-color: var(--danger-border);
+  background: linear-gradient(90deg, var(--danger-soft), var(--bg-inset) 55%);
+}
+
+.faucet-capacity-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+}
+
+.faucet-capacity-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--fg-secondary);
+}
+
+.btn--compact {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 1120px) {
+  .hero-capabilities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-capabilities {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .btn--hero {
