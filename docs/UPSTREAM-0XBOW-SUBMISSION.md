@@ -1,13 +1,14 @@
 # Upstream Technical Submissions for `0xbow-io/privacy-pools-v2-monorepo`
 
-Published upstream contributions prepared from independent live BSC Testnet (Chain 97) and local fork verification of Twofold:
+Published upstream contributions prepared from independent live BSC Testnet (Chain 97) and local fork verification of Twofold — **2 open upstream 0xbow PRs (`#15`, `#13`) + independent live verification review on external PR `#10`**:
 
-- **PR `#10` Independent Live Verification Comment (Submitted & Maintainer-Acknowledged):** [0xbow-io/privacy-pools-v2-monorepo#10 (comment)](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8212930926) · [PR author verification reply](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039)
-- **PR `#13` SDK Allowance RPC Leak Fix (Submitted, Open):** [0xbow-io/privacy-pools-v2-monorepo#13](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/13)
+- **Our Open PR `#15` — Relayer Consensys Diligence Audit `#011` Fix (Submitted, Open):** [0xbow-io/privacy-pools-v2-monorepo#15](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/15)
+- **Our Open PR `#13` — SDK Allowance RPC Leak Fix (Submitted, Open):** [0xbow-io/privacy-pools-v2-monorepo#13](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/13)
+- **Independent Review Comment on External PR `#10` (Opened by external contributor `siriusthemaster`, Open):** [0xbow-io/privacy-pools-v2-monorepo#10 (our live verification comment)](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8212930926) · [PR `#10` author (`siriusthemaster`) verification reply](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039)
 
 ---
 
-## 1. Comment on `0xbow-io/privacy-pools-v2-monorepo` PR `#10` (`INTL-06(a)` — ERC-5564 Proof-Context Announcement Binding)
+## 1. Independent Live Verification Review on External PR `#10` (`0xbow-io/privacy-pools-v2-monorepo`, opened by `siriusthemaster` — `INTL-06(a)` ERC-5564 Proof-Context Announcement Binding)
 
 **Published URL:** `https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8212930926`
 
@@ -40,9 +41,10 @@ Executed against `0x81f4489C49a4A3A70223AfA1C36545BaC45884e5` using the exact sa
 
 On the wallet side, client code should fail closed when `bindAnnouncement: true` is requested against a pre-PR `#10` relayer that still signs 128B `feeCommitment.data` payloads (refusing rather than mutating the relayer-signed payload or falsely reporting bound status).
 
-### Independent Verification by PR `#10` Author (`siriusthemaster`)
+### Independent Verification Reply by External PR `#10` Author (`siriusthemaster`)
 
 - **Reply URL:** [`https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039`](https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039) (`2026-12-30T10:00:59Z`)
+- **Attribution Note:** PR `#10` was opened by external contributor and fellow entrant `siriusthemaster` (not a 0xbow maintainer); Twofold's contribution on `#10` is the live Chain-97 deployment, negative-revert verification, and review comment above.
 - **Summary of Public Verification:** PR `#10` author `siriusthemaster` independently inspected Twofold's Chain-97 Sourcify `exact_match` contract (`0x81f4489C49a4A3A70223AfA1C36545BaC45884e5`) and bound relay transaction (`0xf545efcb604a50e63b2d73ba07dfdb088b4e80dbd2fe8b4400b7f6192a5b6436`), confirmed the 160-byte calldata and trailing word `0xe3e4054643d75a21431f21a6ee631573cf63b3b05488cb90cc495de7685843db == keccak256(abi.encode(announcement))` for the scheme-1 announcement in the same transaction, and agreed that wallets must refuse rather than mutate a 128-byte relayer payload or falsely report bound status when `bindAnnouncement` is requested.
 
 ---
@@ -94,3 +96,12 @@ In controlled fork benchmarks comparing default SDK 1.1.0 RPC wiring against a l
 2. Optionally expose a local ERC-4626/PPRouter math quote helper (reading only global `totalAssets()`, `totalSupply()`, `vettingFeeBPS` with zero user arguments) so wallets integrating with `anon-rpc-rs` or local mirrors avoid amount-bearing `previewDeposit` / `previewRedeem` RPC calls as well.
 
 Reference local workaround implemented in `packages/core/src/yield-math.ts` (`YieldLocalRpcInteractor.withNativeYieldDepositAllowanceBypass`): https://github.com/sidecoo/twofold
+
+---
+
+## 3. Pull Request `#15` on `0xbow-io/privacy-pools-v2-monorepo`: Consensys Diligence Audit `#011` Relayer Throttling & Configurable `trust proxy`
+
+**Published PR:** `https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/15` (`status: OPEN`)
+
+- **Summary:** Fixes Consensys Diligence Audit `#011` in `packages/relayer` by introducing configurable Express `trust proxy` (`TRUST_PROXY`) and `ChainScopedThrottlerGuard` isolating `details` (`60/60s`), `quote` (`20/60s`), and `relay` (`5/60s`) per client IP and `:chainType/:chainId`.
+- **Verification:** 72/72 Jest suites (695/695 tests) pass locally; live-verified on `https://twofold-relay.sidecoo.com` with 20/20 HTTP 200 responses on `/v1/details/evm/97` (0x HTTP 429).

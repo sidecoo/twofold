@@ -1591,7 +1591,7 @@ export function PrivacyPoolsPanel({
               <span className="badge badge--deposit">0xbow Privacy Pools v2 · BNB Chain</span>
               <span className="badge badge--neutral">0 Targeted Shielded-Pool RPCs</span>
               <span className="badge badge--neutral">Nym Mixnet IP Isolation (CLI)</span>
-              <span className="badge badge--mainnet">5/5 Mainnet Verified · 3 Upstream 0xbow PRs</span>
+              <span className="badge badge--mainnet">5/5 Mainnet Verified · 2 Open 0xbow PRs + PR #10 Review</span>
             </div>
             <h2 id="hero-heading" className="hero-title">
               Private payments on BNB Chain. Prove only what you choose.
@@ -1685,7 +1685,7 @@ export function PrivacyPoolsPanel({
               className="btn"
               onClick={() => (onOpenMainnetProofs ?? onOpenAuditEvidence)?.()}
             >
-              5/5 Mainnet Proof &amp; 3 PRs ↗
+              5/5 Mainnet Proof &amp; 2 PRs ↗
             </button>
           </div>
 
@@ -2022,7 +2022,7 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--mainnet">15% Privacy</span>
                 <span>
-                  0 targeted shielded-pool RPC reads (vs 49–53 SDK baseline), Chain-97 PR #10 (open) 160B binding (4/4 reverts ·{' '}
+                  0 targeted shielded-pool RPC reads (vs 49–53 SDK baseline), Chain-97 live verification of external PR #10 (open) 160B binding (4/4 reverts ·{' '}
                   <a href={PR10_LIVE_PROOF.authorReviewUrl} target="_blank" rel="noopener noreferrer">
                     <strong>independently checked by PR #10&apos;s author ({PR10_LIVE_PROOF.authorReviewAuthor}) ↗</strong>
                   </a>
@@ -2037,15 +2037,15 @@ export function PrivacyPoolsPanel({
               <div className="judge-row">
                 <span className="badge badge--neutral">10% Execution</span>
                 <span>
-                  Aligned with <strong>@0xprivacypools v1.10.1</strong> &amp; <strong>Dec 31 PQAI / Oxide TEE readiness</strong>,{' '}
-                  <a href={PR10_LIVE_PROOF.upstreamPr13Url} target="_blank" rel="noopener noreferrer">
-                    0xbow PR #13 (open) ↗
+                  Aligned with <strong>@0xprivacypools v1.10.1</strong> &amp; <strong>Dec 31 PQAI / Oxide TEE readiness</strong>, 2 open upstream 0xbow PRs (
+                  <a href={PR10_LIVE_PROOF.upstreamPr15Url} target="_blank" rel="noopener noreferrer">
+                    PR #15 (open · Audit #011 fix) ↗
                   </a>{' '}
                   ·{' '}
-                  <a href="https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/15" target="_blank" rel="noopener noreferrer">
-                    0xbow PR #15 (open · Audit #011 fix) ↗
+                  <a href={PR10_LIVE_PROOF.upstreamPr13Url} target="_blank" rel="noopener noreferrer">
+                    PR #13 (open) ↗
                   </a>
-                  , self-operated Oracle ASP &amp; Relayer,{' '}
+                  ) + independent review on external PR #10, self-operated Oracle ASP &amp; Relayer,{' '}
                   {onOpenAuditEvidence ? (
                     <button type="button" className="link-btn" onClick={onOpenAuditEvidence}>
                       Open Live Mainnet Monitor ({MAINNET_ANONYMITY_SNAPSHOT.inPoolTransfers} In-Pool Txs) ↗
@@ -2057,7 +2057,7 @@ export function PrivacyPoolsPanel({
             <div className="callout callout--deposit mt-sm" role="note">
               <strong>Independent Check (2026-12-30):</strong> Independently checked by PR #10&apos;s author (<code>{PR10_LIVE_PROOF.authorReviewAuthor}</code>), an external contributor and fellow entrant — verified Twofold&apos;s Chain-97 Sourcify{' '}
               <code>exact_match</code> deployment (<code>0x81f4…84e5</code>), 160B calldata trailing hash{' '}
-              <code>0xe3e4…43db</code>, and fail-closed client rule (PR #10 open; PR #13 open; PR #15 open):{' '}
+              <code>0xe3e4…43db</code>, and fail-closed client rule (external PR #10 open; our open upstream PRs: #15, #13):{' '}
               <a href={PR10_LIVE_PROOF.authorReviewUrl} target="_blank" rel="noopener noreferrer">
                 Read comment on 0xbow-io/privacy-pools-v2-monorepo#10 ↗
               </a>
@@ -2931,7 +2931,7 @@ export function PrivacyPoolsPanel({
                     <span className="badge badge--neutral">4/4 Live Reverts Verified</span>
                   </div>
                   <p className="field-hint">
-                    Twofold deployed and verified 0xbow PR #10&apos;s 160B announcement binding on Chain-97 <code>PrivacyPoolRelayBound</code> ({PR10_LIVE_PROOF.contractAddress}). Note: upstream Chain-97 relayer (<code>0xAd81…4f9e</code>) and 0xbow Mainnet relayer (<code>0x01a8…A461</code>) currently quote 128B payloads until upgraded upstream.
+                    Twofold deployed and independently verified external 0xbow PR #10&apos;s 160B announcement binding on Chain-97 <code>PrivacyPoolRelayBound</code> ({PR10_LIVE_PROOF.contractAddress}). Note: upstream Chain-97 relayer (<code>0xAd81…4f9e</code>) and 0xbow Mainnet relayer (<code>0x01a8…A461</code>) currently quote 128B payloads until upgraded upstream.
                   </p>
                   <div className="callout callout--spend">
                     <strong>Zero-BNB Last-Mile Claim Safety:</strong> Never send BNB gas from your primary wallet to a one-time stealth address (that links your wallets). For zero-gas receipt, prefer in-pool transfer + <code>coldRegisterAndWithdraw</code> (0 gas / nonce 0), or use sponsored EIP-7702 / EIP-2612 claims for external BEP-20 stealth payouts.

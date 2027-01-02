@@ -521,7 +521,7 @@
     "kind": "audit",
     "chain": "bsc-testnet",
     "ref": "https://github.com/0xbow-io/privacy-pools-v2-monorepo/pull/10#issuecomment-8217239039",
-    "what": "Independent check by PR #10's author (siriusthemaster, external contributor and fellow entrant; PR #10 open): confirmed Twofold's Chain-97 Sourcify exact_match deployment 0x81f4...84e5, 160B calldata trailing hash 0xe3e4...43db in tx 0xf545efcb...5b6436, and fail-closed client verification rule",
+    "what": "Independent review on external PR #10 (opened by siriusthemaster, external contributor and fellow entrant; PR #10 open): PR #10's author confirmed Twofold's Chain-97 Sourcify exact_match deployment 0x81f4...84e5, 160B calldata trailing hash 0xe3e4...43db in tx 0xf545efcb...5b6436, and fail-closed client verification rule",
     "at": "2026-12-30T10:00:59Z"
   },
   {

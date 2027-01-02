@@ -748,7 +748,7 @@ export function ReceiptAuditorPanel({
               Interactive Attack Lab: Malicious Relayer Swapping ERC-5564 Announcement (0xbow PR #10 / INTL-06(a))
             </h3>
             <p className="panel-subtitle">
-              Upstream <code>PrivacyPoolRelay.relayAndAnnounce</code> verifies only <code>stealthAddress == recipient</code>, letting a malicious relayer swap <code>ephemeralPubKey</code> or <code>metadata</code> and trap receiver funds. Twofold verifies 0xbow PR #10&apos;s 160-byte proof-context binding live on Chain-97 <code>PrivacyPoolRelayBound</code> (note: upstream Chain-97 relayer <code>0xAd81…4f9e</code> and 0xbow Mainnet <code>0x01a8…A461</code> remain 128B until upgraded).
+              Upstream <code>PrivacyPoolRelay.relayAndAnnounce</code> verifies only <code>stealthAddress == recipient</code>, letting a malicious relayer swap <code>ephemeralPubKey</code> or <code>metadata</code> and trap receiver funds. Twofold independently verifies external 0xbow PR #10&apos;s 160-byte proof-context binding live on Chain-97 <code>PrivacyPoolRelayBound</code> (note: upstream Chain-97 relayer <code>0xAd81…4f9e</code> and 0xbow Mainnet <code>0x01a8…A461</code> remain 128B until upgraded).
             </p>
           </div>
           <span className="badge badge--deposit">Chain-97 Live · Sourcify exact_match</span>
@@ -852,7 +852,7 @@ export function ReceiptAuditorPanel({
                   {PR10_LIVE_PROOF.boundRelayTxHash} ↗
                 </a>
               </dd>
-              <dt>Independent Check (PR #10 open)</dt>
+              <dt>Independent Check (External PR #10 open)</dt>
               <dd>
                 <a
                   href={PR10_LIVE_PROOF.authorReviewUrl}

@@ -430,7 +430,7 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
     }
   });
 
-  it('v1.10.1 alignment: renders siriusthemaster PR #10 endorsement, 6x Local Points Estimator, 0-RPC Keystore recipient detection, Checked Payment Links, and Cold Claim public registration notice', async () => {
+  it('v1.10.1 alignment: renders siriusthemaster PR #10 independent check & honest 2-PR attribution, 6x Local Points Estimator, 0-RPC Keystore recipient detection, Checked Payment Links, and Cold Claim public registration notice', async () => {
     const rpcCalls: string[] = [];
     const origFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -454,6 +454,9 @@ describe('Twofold Privacy Pools v2 Web Wallet UI (v6 Champion UX)', () => {
       expect(pr10AuthorLink).toBeTruthy();
       expect(container.textContent).toContain('siriusthemaster');
       expect(container.textContent).toContain("Independently checked by PR #10's author");
+      expect(container.textContent).toContain('2 Open 0xbow PRs + PR #10 Review');
+      expect(container.textContent).not.toContain('3 Upstream 0xbow PRs');
+      expect(container.textContent).not.toContain('Maintainer-Acknowledged');
       expect(container.textContent).toContain('25% v2 Features (5/5 BSC Mainnet · 5/5 Chain 97)');
 
       // 2. Local 6x Privacy Points Estimator is COLLAPSED by default with explicit Pre-Oxide warning
